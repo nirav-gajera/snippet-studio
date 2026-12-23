@@ -1,3 +1,33 @@
 # Testing
 
-Verified commands for this scaffold are `npm.cmd run types:check`, `npm.cmd run build`, and `cargo test`. Browser checks still to add include PNG pixel inspection, clipboard fallback, invalid formatter input, accessibility traversal, and authenticated persistence.
+## Automated checks
+
+CI (`.github/workflows/ci.yml`) and local WASM verification use the following commands:
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo check --manifest-path studio-wasm/Cargo.toml --target wasm32-unknown-unknown
+npm.cmd run types:check
+npm.cmd run check
+npm.cmd run build
+npm.cmd run build:studio
+```
+
+## Current automated test coverage
+
+- `tests/welcome.rs` — `GET /` returns HTTP `200`.
+- `tests/api.rs` — `GET /api/version` returns HTTP `200` with `{ "laravel": laravel::VERSION }`.
+- **Coverage gaps**: `GET /studio`, `POST /studio/preview`, `src/studio.rs` unit tests, and `studio-wasm` browser tests do not currently have automated test cases in `tests/` or `studio-wasm/`.
+
+## Manual browser verification checklist
+
+After running `npm.cmd run build`, `npm.cmd run build:studio`, and `npm.cmd run dev`:
+
+1. Visit `/` and verify navigation to `/studio` works.
+2. In `/studio`, edit code, switch languages, and format valid/invalid JSON to verify the **Formatting preview** **Apply** / **Cancel** flow.
+3. Switch between **Team Chat** and **Tutorial** presets, toggle **Compare**, and edit **Left card 1** and **Right card 2** independently.
+4. Click **Save draft**, reload `/studio`, and verify the draft restores from `localStorage`.
+5. Click **Copy code** and verify clipboard behavior, then click **Export PNG** / **Download PNG** at `1×`, `2×`, and `3×` scales with both `none` and gradient artwork backgrounds.
+6. Check responsive layout across desktop and mobile (`01 Code`, `02 Preview`, `03 Style` tabs) per `design.md`.

@@ -1,10 +1,15 @@
 import { Head, Link } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 
 const rustSample = `pub async fn share(snippet: Snippet) -> Result<Image> {
     let formatted = format_code(&snippet.source)?;
     export_png(formatted, snippet.style).await
 }`;
+
+function openStudio(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    window.location.assign('/studio');
+}
 
 export default function Welcome() {
     const [heroRef, heroVisible] = useScrollReveal<HTMLElement>();
@@ -21,14 +26,16 @@ export default function Welcome() {
                         <span className="brand-mark">S</span> snippet studio
                     </Link>
                     <nav>
-                        <Link href="/studio">Studio</Link>
+                        <a href="/studio" onClick={openStudio}>
+                            Studio
+                        </a>
                         <a href="#how-it-works">How it works</a>
                         <a href="#templates">Templates</a>
                     </nav>
                     <div className="top-actions">
-                        <Link className="button button-primary" href="/studio">
+                        <a className="button button-primary" href="/studio" onClick={openStudio}>
                             Open Studio <span>↗</span>
-                        </Link>
+                        </a>
                     </div>
                 </header>
                 <main>
@@ -45,9 +52,9 @@ export default function Welcome() {
                                 artwork as a crisp PNG.
                             </p>
                             <div className="hero-actions">
-                                <Link className="button button-primary button-large" href="/studio">
+                                <a className="button button-primary button-large" href="/studio" onClick={openStudio}>
                                     Open Studio <span>↗</span>
-                                </Link>
+                                </a>
                                 <a className="text-link" href="#how-it-works">
                                     See how it works <span>↓</span>
                                 </a>
@@ -89,9 +96,9 @@ export default function Welcome() {
                                     Preview a browser-side formatting change before applying it. Keep your original
                                     source safe and your code readable.
                                 </p>
-                                <Link href="/studio" className="text-link">
+                                <a href="/studio" className="text-link" onClick={openStudio}>
                                     Try the formatter <span>↗</span>
-                                </Link>
+                                </a>
                             </div>
                             <div className="diff-card">
                                 <small>REVIEW BEFORE APPLY</small>
@@ -118,9 +125,9 @@ export default function Welcome() {
                                     Compare Team Chat and Tutorial presets on one stage, then export the presentation
                                     that fits the moment.
                                 </p>
-                                <Link href="/studio" className="text-link light">
+                                <a href="/studio" className="text-link light" onClick={openStudio}>
                                     Compare presets <span>↗</span>
-                                </Link>
+                                </a>
                             </div>
                             <div className="mini-art">
                                 <LandingArtwork
@@ -157,9 +164,9 @@ renderSnippet(code, frame);`}
                                 Use the live preview to tune background, padding, type size, line numbers, and output
                                 scale. Export the exact artwork card you can see.
                             </p>
-                            <Link href="/studio" className="button button-primary mt-2">
+                            <a href="/studio" className="button button-primary mt-2" onClick={openStudio}>
                                 Open the workspace <span>↗</span>
-                            </Link>
+                            </a>
                         </div>
                     </section>
                 </main>
@@ -167,7 +174,24 @@ renderSnippet(code, frame);`}
                     <span className="brand">
                         <span className="brand-mark">S</span> snippet studio
                     </span>
-                    <span>Public workspace · No sign in required</span>
+                    <span className="footer-links">
+                        <span>Public workspace · No sign in required ·</span>
+                        <a href="https://niravgajera.indevs.in/" target="_blank" rel="noreferrer" title="Developer Profile">
+                            Nirav Gajera &nbsp;&nbsp;&nbsp;|
+                        </a>
+                        <a
+                            className="github-link"
+                            href="https://github.com/nirav-gajera/snippet-studio"
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="Snippet Studio on GitHub"
+                            title="Snippet Studio Github repo"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M12 .7a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.3-1.3-1.6-1.3-1.6-1.1-.8.1-.8.1-.8 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.6-1.4-5.6-6.1 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.3 0 4.7-2.9 5.8-5.6 6.1.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .7Z" />
+                            </svg>
+                        </a>
+                    </span>
                 </footer>
             </div>
         </>
@@ -202,6 +226,8 @@ function useScrollReveal<T extends HTMLElement>() {
 }
 
 function LandingArtwork({ code, title, compact = false }: { code: string; title: string; compact?: boolean }) {
+    const language = languageForTitle(title);
+
     return (
         <div className={`artwork ${compact ? 'compact' : ''}`}>
             <div className="window-bar">
@@ -214,12 +240,46 @@ function LandingArtwork({ code, title, compact = false }: { code: string; title:
                 <b>•••</b>
             </div>
             <pre>
-                <code>{code}</code>
+                <code>{highlightLandingCode(code, language)}</code>
             </pre>
             <div className="art-footer">
                 <span>snippet studio</span>
-                <span>rust</span>
+                <span>{language}</span>
             </div>
         </div>
     );
+}
+
+type LandingLanguage = 'rust' | 'javascript';
+
+const landingKeywords: Record<LandingLanguage, Set<string>> = {
+    rust: new Set('pub async fn let mut Result Ok impl struct enum match use mod trait return'.split(' ')),
+    javascript: new Set('const let function return async await import export new true false null typeof'.split(' ')),
+};
+
+function languageForTitle(title: string): LandingLanguage {
+    return title.toLowerCase().endsWith('.rs') ? 'rust' : 'javascript';
+}
+
+function highlightLandingCode(code: string, language: LandingLanguage): ReactNode[] {
+    const tokenPattern =
+        /(\s+|\/\/.*|\/\*[\s\S]*?\*\/|`(?:\\.|[^`])*`|"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[A-Za-z_$][\w$]*|\d+(?:\.\d+)?|[^\s])/g;
+    return Array.from(code.matchAll(tokenPattern), ([token], index) => {
+        const color = landingTokenColor(token, language);
+        return (
+            <span key={`${language}-${index}`} style={{ color }}>
+                {token}
+            </span>
+        );
+    });
+}
+
+function landingTokenColor(token: string, language: LandingLanguage): string {
+    if (/^\s+$/.test(token)) return 'inherit';
+    if (/^(\/\/|\/\*|`|"|')/.test(token)) return language === 'rust' ? '#c3e88d' : '#c3e88d';
+    if (/^\d/.test(token)) return '#f78c6c';
+    if (landingKeywords[language].has(token)) return language === 'rust' ? '#c792ea' : '#ff79c6';
+    if (/^[A-Z][A-Za-z0-9_$]*$/.test(token)) return '#82aaff';
+    if (/^[A-Za-z_$][\w$]*$/.test(token)) return language === 'rust' ? '#89ddff' : '#82aaff';
+    return 'inherit';
 }

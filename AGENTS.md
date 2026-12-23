@@ -13,7 +13,9 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - `src/console/` — Console commands.
 - `src/events/` & `src/listeners/` — Application events and listeners.
 - `database/migrations/` — Database migrations.
-- `resources/js/pages/` — Inertia React page components.
+- `resources/js/pages/` — Inertia React page components (`Welcome.tsx`, `Error.tsx`).
+- `resources/views/` — HTML shell templates (`app.html`, `studio.html`).
+- `studio-wasm/` — Leptos CSR WebAssembly client crate compiled to `public/build/studio/`.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
 ## Commands
@@ -25,6 +27,18 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npm run check:fix`
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Build Studio WASM client: `npm run build:studio`
+
+## Documentation Mapping
+
+When updating code, update the matching documentation files (and `CHANGELOG.md`) in the same change:
+
+- Routes, app architecture, or `studio-wasm/` client boundaries -> `docs/architecture.md` and `README.md`
+- Dependencies, build scripts, or environment setup -> `docs/setup.md` and `README.md`
+- Editor, formatting, presets, or PNG/SVG export behavior -> `docs/editor-and-export.md`
+- Draft persistence, privacy, or sharing behavior -> `docs/library-and-sharing.md`
+- Automated tests, CI checks, or manual QA checklists -> `docs/testing.md`
+- Contributor workflow or PR requirements -> `CONTRIBUTING.md`
 
 ## Conventions
 
