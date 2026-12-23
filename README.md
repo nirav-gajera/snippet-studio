@@ -1,38 +1,40 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Snippet Studio
 
-## About Laravel
+Snippet Studio is a public Laravel for Rust + Inertia React workspace for turning source code into presentation-ready images. Read [`design.md`](design.md) before changing UI.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Setup
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+The repository targets `laravel-rust 0.4` with SQLite enabled. Copy `.env.example` to `.env` if needed; the local defaults use `DB_CONNECTION=sqlite` and `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```powershell
+npm.cmd ci
+laravel migrate
+npm.cmd run dev
+```
 
-## Learning Laravel
+PowerShell may block the `npm` shim; use `npm.cmd`. Useful checks are `cargo test`, `cargo clippy --all-targets`, `npm.cmd run types:check`, `npm.cmd run check`, and `npm.cmd run build`.
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+## Routes
 
-## Contributing
+- `/` - public landing page explaining paste, format, style, compare, and export
+- `/studio` - public guest workspace; no sign-in or account is required
+- `/up` - framework health check
 
-We welcome bug reports and feature ideas as [issues](https://github.com/laravel/rust/issues). This repository doesn't accept pull requests from outside contributors. Instead, once the Laravel team approves an issue, an agent makes the change and opens the pull request. To learn what makes a good issue and what happens after you open one, check out the [contribution guide](CONTRIBUTING.md).
+## Editor and export
 
-## Code of Conduct
+The editor starts with a Rust sample and accepts Rust, TypeScript, JavaScript, JSON, SQL, PHP, and plain text. Formatting opens a browser-side review with Apply and Cancel. Preview uses escaped text with lightweight highlighting. Team Chat and Tutorial presets share the same source and can be compared side by side.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+PNG export renders the complete preview card—including its header, window dots, filename, padding, line numbers, code colors, footer, and theme—at the selected scale. Choose an Aurora, Sunset, Ocean, Lavender, or Paper artwork background to export the card inside a gradient canvas, or choose None to export only the card.
 
-## Security Vulnerabilities
+## Screenshots
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+![Welcome](./docs/welcome.png)
+![Studio](./docs/studio.png)
 
-## License
+## Privacy
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Guest source is processed in the browser and is not sent to the server by Studio. Save draft stores a draft in browser `localStorage`. There are no account, sign-in, registration, library, or sharing flows in the public product.
+
+## Documentation
+
+Product decisions and validation notes belong in `docs/`: `setup.md`, `architecture.md`, `editor-and-export.md`, `library-and-sharing.md`, and `testing.md`.
