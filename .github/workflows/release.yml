@@ -155,7 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run build
-          cargo install wasm-bindgen-cli --version 0.2.105 --locked
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
           npm run build:studio
 
       - name: Build the release binary
