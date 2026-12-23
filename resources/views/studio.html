@@ -10,8 +10,11 @@
 
 <body class="antialiased">
     <div id="studio-root"></div>
-    <script
-        type="module">import init from '/build/studio/snippet_studio_wasm.js'; init('/build/studio/snippet_studio_wasm_bg.wasm');</script>
+    <script type="module">
+    import init from '/build/studio/snippet_studio_wasm.js';
+    init({ module_or_path: '/build/studio/snippet_studio_wasm_bg.wasm' });
+    </script>
+
 </body>
 
 </html>
