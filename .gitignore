@@ -17,4 +17,5 @@
 /public/hot
 /storage/framework/sessions/
 /target
+/studio-wasm/target
 Thumbs.db

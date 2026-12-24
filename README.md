@@ -1,40 +1,68 @@
 # Snippet Studio
 
-Snippet Studio is a public Laravel for Rust + Inertia React workspace for turning source code into presentation-ready images. Read [`design.md`](design.md) before changing UI.
+Snippet Studio is an open-source Laravel for Rust workspace for turning source code into presentation-ready PNG images. The public landing page (`/`) uses Inertia and React, while the workspace (`/studio`) runs as a Leptos Rust/WASM client (`studio-wasm`).
 
-## Setup
+## Features
 
-The repository targets `laravel-rust 0.4` with SQLite enabled. Copy `.env.example` to `.env` if needed; the local defaults use `DB_CONNECTION=sqlite` and `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`.
-
-```powershell
-npm.cmd ci
-laravel migrate
-npm.cmd run dev
-```
-
-PowerShell may block the `npm` shim; use `npm.cmd`. Useful checks are `cargo test`, `cargo clippy --all-targets`, `npm.cmd run types:check`, `npm.cmd run check`, and `npm.cmd run build`.
+- **In-browser Rust/WASM Studio**: Reactive Leptos 0.8 client compiled to WebAssembly (`studio-wasm/src/lib.rs`) with zero account or sign-in requirements.
+- **Syntax & formatting**: Supports Rust, TypeScript, TSX, JavaScript, JSON, SQL, PHP, and plain text. Pretty-prints JSON via `serde_json` and normalizes trailing whitespace for other languages, with an Apply/Cancel formatting review.
+- **Compare & presets**: Switch between **Team Chat** and **Tutorial** presets or compare two card styles side by side on the same snippet.
+- **PNG export**: Renders the preview card directly on an HTML5 `<canvas>` at 1×, 2×, or 3× scale with optional gradient backdrops (`Aurora`, `Sunset`, `Ocean`, `Lavender`, `Paper`, or `None` for card-only export).
+- **Local draft persistence**: Saves drafts privately in `window.localStorage` (`snippet-studio-draft`).
 
 ## Routes
 
-- `/` - public landing page explaining paste, format, style, compare, and export
-- `/studio` - public guest workspace; no sign-in or account is required
-- `/up` - framework health check
+- `GET /` — Public landing page rendered via Inertia/React (`resources/js/pages/Welcome.tsx`)
+- `GET /studio` — Public Leptos Rust/WASM workspace (`resources/views/studio.html`)
+- `POST /studio/preview` — Stateless Rust JSON preview, formatting, diff, and SVG endpoint (`src/http/handlers/studio.rs`, `src/studio.rs`)
+- `GET /api/version` — Returns the active `laravel-rust` version JSON
+- `GET /up` — Framework health check
 
-## Editor and export
+## Quick start
 
-The editor starts with a Rust sample and accepts Rust, TypeScript, JavaScript, JSON, SQL, PHP, and plain text. Formatting opens a browser-side review with Apply and Cancel. Preview uses escaped text with lightweight highlighting. Team Chat and Tutorial presets share the same source and can be compared side by side.
+Prerequisites: Rust `1.99+` with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` (`0.2.105` matching `studio-wasm/Cargo.toml`), Node `22+`/`24+`, and optionally the `laravel` CLI.
 
-PNG export renders the complete preview card—including its header, window dots, filename, padding, line numbers, code colors, footer, and theme—at the selected scale. Choose an Aurora, Sunset, Ocean, Lavender, or Paper artwork background to export the card inside a gradient canvas, or choose None to export only the card.
+The repository targets `laravel-rust 0.4` with SQLite enabled by default (`DB_CONNECTION=sqlite`, `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc` in `.env.example`). PowerShell may block the `npm` shim on Windows; use `npm.cmd`.
+
+```powershell
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.105
+npm.cmd ci
+cargo run -- migrate   # or: laravel migrate
+npm.cmd run build
+npm.cmd run build:studio
+npm.cmd run dev
+```
+
+Open `http://localhost:8000` for `/` or `http://localhost:8000/studio` for the workspace.
+
+## Verification checks
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+npm.cmd run types:check
+npm.cmd run check
+npm.cmd run build
+npm.cmd run build:studio
+```
 
 ## Screenshots
 
-![Welcome](./docs/welcome.png)
-![Studio](./docs/studio.png)
+![Welcome](docs/welcome.png)
+![Studio](docs/studio.png)
 
-## Privacy
+## Architecture & privacy
 
-Guest source is processed in the browser and is not sent to the server by Studio. Save draft stores a draft in browser `localStorage`. There are no account, sign-in, registration, library, or sharing flows in the public product.
+- `src/studio.rs` and `src/http/handlers/studio.rs` implement the stateless `/studio/preview` JSON endpoint (input bounds up to 120 KB, paste cleanup, JSON/SQL/whitespace formatting, diff, and SVG export).
+- `studio-wasm/src/lib.rs` implements the `/studio` browser UI in Leptos 0.8 (up to 30,000 characters in the editor, syntax token highlighting, presets, compare mode, `localStorage` draft saving, clipboard copy, and `<canvas>` PNG download).
+- Because `/studio` executes in WebAssembly inside the user's browser, code entered in the Studio UI stays local to the browser unless explicitly posted to `/studio/preview`. Neither route stores or logs snippets server-side, and there are no account, login, or public sharing flows.
 
-## Documentation
+## Documentation & contributing
 
-Product decisions and validation notes belong in `docs/`: `setup.md`, `architecture.md`, `editor-and-export.md`, `library-and-sharing.md`, and `testing.md`.
+- [Documentation index](docs/README.md) — [Setup](docs/setup.md), [Architecture](docs/architecture.md), [Editor and export](docs/editor-and-export.md), [Library and sharing](docs/library-and-sharing.md), and [Testing](docs/testing.md)
+- [Contributing guide](CONTRIBUTING.md) — Setup, coding conventions, WASM build notes, and PR checklist
+- [Changelog](CHANGELOG.md) — Dated summary of repository changes
+- [Design specification](design.md) — Visual tokens, responsive layouts, and UI acceptance gates
+- [License](LICENSE.md) — MIT License

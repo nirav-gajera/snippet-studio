@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Studio · Snippet Studio</title>
+    {{ vite("resources/css/app.css") }}
+</head>
+
+<body class="antialiased">
+    <div id="studio-root"></div>
+    <script type="module">
+    import init from '/build/studio/snippet_studio_wasm.js';
+    init({ module_or_path: '/build/studio/snippet_studio_wasm_bg.wasm' });
+    </script>
+
+</body>
+
+</html>

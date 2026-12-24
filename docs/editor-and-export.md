@@ -1,3 +1,26 @@
 # Editor and export
 
-Studio starts with a Rust sample and keeps source, title, language, and presentation settings in React state. Preview and PNG export use the same card settings. Export draws the header, filename, dots, padding, code, line numbers, footer, and theme at the selected scale. An independent artwork background can be set to Aurora, Sunset, Ocean, Lavender, Paper, or None. A selected gradient is exported around the card; None produces an art-only PNG. Formatting opens a proposed browser-side update with Apply and Cancel.
+The `/studio` workspace runs in WebAssembly (`studio-wasm/src/lib.rs`) while `src/studio.rs` provides a stateless JSON preview/SVG backend endpoint (`POST /studio/preview`).
+
+## Supported languages and input limits
+
+- **Languages in Studio UI**: `TypeScript`, `TSX`, `JavaScript`, `JSON`, `SQL`, `Rust`, `PHP`, and `Plain text`.
+- **Input bounds**: The WASM editor caps textarea input at `30,000` characters (`studio-wasm/src/lib.rs`). The backend `POST /studio/preview` endpoint accepts up to `MAX_SOURCE_BYTES = 120_000` bytes (`src/studio.rs`).
+
+## Formatting and review
+
+- **WASM editor (`rust_format`)**: Pretty-prints valid JSON with `serde_json::to_string_pretty` and trims trailing whitespace per line for all other languages. When changes are produced, a **Formatting preview** panel opens with **Apply** and **Cancel** actions.
+- **Backend `/studio/preview` (`format_source`)**: Additionally formats SQL clauses (`SELECT`, `FROM`, `WHERE`, `GROUP BY`, `ORDER BY`, `LIMIT`, joins) and returns a line-oriented `diff` string.
+
+## Presets, compare mode, and styling
+
+- **Presets**:
+  - **Team Chat**: `#29253b` card, `aurora` stage, `36px` padding, `15px` font, line numbers off, `2×` scale.
+  - **Tutorial**: `#f1ede6` light card, `paper` stage, `52px` padding, `16px` font, line numbers on, `2×` scale.
+- **Compare mode**: Displays two `Preview` cards side by side from the same source and lets you target **Left card 1** or **Right card 2** in the inspector.
+- **Canvas & Code controls**: Filename, card color picker, artwork background (`none`, `aurora`, `sunset`, `ocean`, `lavender`, `paper`), padding (`20–80px`), output scale (`1×`, `2× Retina`, `3×`), font size (`12–22px`), and line numbers toggle.
+- **UI controls currently pending wiring in `studio-wasm`**: The header appearance button, paste-cleanup checkboxes (`Markdown fences`, `Copied line numbers`), and `Fit` / `100%` stage zoom buttons render in the markup without click/change handlers yet.
+
+## PNG export
+
+Clicking **Export PNG** or **Download PNG** invokes `export_png` in `studio-wasm/src/lib.rs`, which draws the selected background (card-only for `none` or a 3-stop linear gradient with `72px` outer margin), rounded card shadow, window dots, filename, syntax-colored wrapped lines, and footer onto an offscreen `<canvas>` scaled by `1×`–`3×`, then triggers a `<filename>.png` download.
