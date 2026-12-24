@@ -44,11 +44,25 @@ jobs:
 
                   if [[ -n "$base_sha" ]]; then
                     mapfile -t changed_files < <(git diff --name-only "$base_sha" "$COMMIT_SHA")
+                    contributor_names="$(git log --no-merges --format='%aN' "$base_sha..$COMMIT_SHA" | sort -u)"
                   else
                     # No parent means this is the initial commit; every tracked file
                     # in its tree is part of the push.
                     mapfile -t changed_files < <(git ls-tree -r --name-only "$COMMIT_SHA")
+                    contributor_names="$(git log --no-merges --format='%aN' "$COMMIT_SHA")"
                   fi
+
+                  # Publish names, not email addresses, in release notes. The
+                  # actor is a fallback when no commit author is available.
+                  if [[ -z "$contributor_names" ]]; then
+                    contributor_names="$GITHUB_ACTOR"
+                  fi
+                  {
+                    echo '### Contributors'
+                    while IFS= read -r contributor; do
+                      [[ -n "$contributor" ]] && echo "- $contributor"
+                    done <<< "$contributor_names"
+                  } > "$RUNNER_TEMP/contributors.md"
 
                   printf '%s\n' "${changed_files[@]}" > "$RUNNER_TEMP/changed-files.txt"
 
@@ -88,6 +102,7 @@ jobs:
                   echo "changelog_changed=$changelog_changed" >> "$GITHUB_OUTPUT"
                   echo "source_count=$source_count" >> "$GITHUB_OUTPUT"
                   echo "should_release=$([[ "$source_changed" == true && "$changelog_changed" == true ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+                  echo "contributors_path=$RUNNER_TEMP/contributors.md" >> "$GITHUB_OUTPUT"
 
             - name: Read the changelog version and release notes
               id: version
@@ -119,6 +134,9 @@ jobs:
                     echo "Could not extract the changelog section for $version." >&2
                     exit 1
                   fi
+
+                  printf '\n' >> "$notes_path"
+                  cat "${{ steps.changes.outputs.contributors_path }}" >> "$notes_path"
 
                   if git show-ref --tags --verify --quiet "refs/tags/$tag" || \
                      git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then

@@ -15,18 +15,20 @@ Snippet Studio is an open-source Laravel for Rust workspace for turning source c
 - `GET /` — Public landing page rendered via Inertia/React (`resources/js/pages/Welcome.tsx`)
 - `GET /studio` — Public Leptos Rust/WASM workspace (`resources/views/studio.html`)
 - `POST /studio/preview` — Stateless Rust JSON preview, formatting, diff, and SVG endpoint (`src/http/handlers/studio.rs`, `src/studio.rs`)
+- `GET /robots.txt` — Crawler policy with the public sitemap location
+- `GET /sitemap.xml` — Sitemap for the public landing page and Studio workspace
 - `GET /api/version` — Returns the active `laravel-rust` version JSON
 - `GET /up` — Framework health check
 
 ## Quick start
 
-Prerequisites: Rust `1.99+` with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` (`0.2.105` matching `studio-wasm/Cargo.toml`), Node `22+`/`24+`, and optionally the `laravel` CLI.
+Prerequisites: Rust `1.99+` with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` (`0.2.130` matching `studio-wasm/Cargo.toml`), Node `22+`/`24+`, and optionally the `laravel` CLI.
 
 The repository targets `laravel-rust 0.4` with SQLite enabled by default (`DB_CONNECTION=sqlite`, `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc` in `.env.example`). PowerShell may block the `npm` shim on Windows; use `npm.cmd`.
 
 ```powershell
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.105
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
 npm.cmd ci
 cargo run -- migrate   # or: laravel migrate
 npm.cmd run build
@@ -58,6 +60,12 @@ npm.cmd run build:studio
 - `src/studio.rs` and `src/http/handlers/studio.rs` implement the stateless `/studio/preview` JSON endpoint (input bounds up to 120 KB, paste cleanup, JSON/SQL/whitespace formatting, diff, and SVG export).
 - `studio-wasm/src/lib.rs` implements the `/studio` browser UI in Leptos 0.8 (up to 30,000 characters in the editor, syntax token highlighting, presets, compare mode, `localStorage` draft saving, clipboard copy, and `<canvas>` PNG download).
 - Because `/studio` executes in WebAssembly inside the user's browser, code entered in the Studio UI stays local to the browser unless explicitly posted to `/studio/preview`. Neither route stores or logs snippets server-side, and there are no account, login, or public sharing flows.
+
+## Search optimization
+
+- The landing page (`resources/views/app.html`, `resources/js/pages/Welcome.tsx`) and `/studio` (`resources/views/studio.html`) define page titles, descriptions, canonical URLs, `robots` directives, `theme-color`, author metadata, Open Graph/Twitter tags, and `WebSite`/`WebApplication` JSON-LD structured data on `/`.
+- `public/robots.txt` permits crawling (`Allow: /`) and points crawlers to `public/sitemap.xml`, which lists the public `/` and `/studio` routes.
+- The deployed canonical origin is `https://snippetstudio.onrender.com`; update the canonical and sitemap URLs together if the production domain changes.
 
 ## Documentation & contributing
 

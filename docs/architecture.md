@@ -3,7 +3,7 @@
 Snippet Studio combines a Laravel for Rust (`0.4`) backend with two frontend surfaces:
 
 1. **Landing page (`/`)** — Rendered by Inertia v3 + React (`src/http/handlers/welcome.rs` -> `resources/js/pages/Welcome.tsx` inside `resources/views/app.html`).
-2. **Studio workspace (`/studio`)** — Served as a dedicated HTML shell (`src/http/handlers/studio.rs` -> `resources/views/studio.html`) that mounts the compiled `studio-wasm` Leptos `0.8` CSR WebAssembly application into `#studio-root`.
+2. **Studio workspace (`/studio`)** — Served as a dedicated HTML shell (`src/http/handlers/studio.rs` -> `resources/views/studio.html`) that mounts the compiled `studio-wasm` Leptos `0.8` CSR WebAssembly application into `#studio-root` via `init({ module_or_path: '/build/studio/snippet_studio_wasm_bg.wasm' })`.
 
 ## Client-side Studio (`studio-wasm/src/lib.rs`)
 
@@ -24,3 +24,7 @@ Snippet Studio combines a Laravel for Rust (`0.4`) backend with two frontend sur
 ## Visual separation
 
 The code-card fill color (`#29253b` / `#f1ede6` or custom hex) and outer artwork stage background (`none`, `aurora`, `sunset`, `ocean`, `lavender`, `paper`) are independent settings. Exporting with `none` renders only the card; any gradient background wraps the card in a padded gradient stage.
+
+## SEO boundary
+
+The Inertia shell (`resources/views/app.html`) provides global crawler metadata (`description`, `author`, `theme-color`, `robots`, `canonical`, `favicon.ico`), while `resources/js/pages/Welcome.tsx` supplies landing-page canonical, Open Graph/Twitter, and `WebSite`/`WebApplication` JSON-LD metadata through Inertia `Head`. The standalone Studio shell (`resources/views/studio.html`) includes its own `/studio` canonical, social metadata, and favicon links. Static `public/robots.txt` and `public/sitemap.xml` expose the two public indexable routes.

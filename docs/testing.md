@@ -23,6 +23,10 @@ npm.cmd run build:studio
 
 ## Manual browser verification checklist
 
+Before deployment, also verify that `GET /robots.txt` allows crawling and points to `/sitemap.xml`, `GET /sitemap.xml` contains only `/` and `/studio`, and both page heads contain the expected title, description, canonical URL, social metadata, favicon, and (for `/`) valid WebSite/WebApplication JSON-LD.
+
+For a release push that changes source code and `CHANGELOG.md`, verify the generated release body includes a `Contributors` section listing commit authors, with the GitHub actor used only as a fallback.
+
 After running `npm.cmd run build`, `npm.cmd run build:studio`, and `npm.cmd run dev`:
 
 1. Visit `/` and verify navigation to `/studio` works.
