@@ -33,7 +33,7 @@ pub struct StudioState {
 impl Default for StudioState {
     fn default() -> Self {
         Self {
-            source: "pub async fn share(snippet: Snippet) -> Result<Image> {\n    let image = render(snippet).await?;\n    Ok(image.with_caption(\"ready to share\"))\n}".into(),
+            source: "pub async fn share(snippet: Snippet) -> Result<Image> {\n    let formatted = format_code(&snippet.source)?;\n    let artwork = render_artwork(formatted, snippet.style)?;\n    let image = export_png(artwork).await?;\n    notify_ready(&snippet.title).await?;\n    Ok(image)\n}\n\nasync fn notify_ready(title: &str) -> Result<()> {\n    tracing::info!(snippet = title, \"snippet export ready\");\n    Ok(())\n}".into(),
             title: "share.rs".into(),
             language: "rust".into(),
             preset: "team".into(),

@@ -3,7 +3,15 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 
 const rustSample = `pub async fn share(snippet: Snippet) -> Result<Image> {
     let formatted = format_code(&snippet.source)?;
-    export_png(formatted, snippet.style).await
+    let artwork = render_artwork(formatted, snippet.style)?;
+    let image = export_png(artwork).await?;
+    notify_ready(&snippet.title).await?;
+    Ok(image)
+}
+
+async fn notify_ready(title: &str) -> Result<()> {
+    tracing::info!(snippet = title, "snippet export ready");
+    Ok(())
 }`;
 
 function openStudio(event: MouseEvent<HTMLAnchorElement>) {

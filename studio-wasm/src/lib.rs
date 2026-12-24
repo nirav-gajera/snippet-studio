@@ -3,7 +3,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
 
-const STARTER: &str = "pub async fn share(snippet: Snippet) -> Result<Image> {\n    let formatted = format_code(&snippet.source)?;\n    export_png(formatted, snippet.style).await\n}";
+const STARTER: &str = "pub async fn share(snippet: Snippet) -> Result<Image> {\n    let formatted = format_code(&snippet.source)?;\n    let artwork = render_artwork(formatted, snippet.style)?;\n    let image = export_png(artwork).await?;\n    notify_ready(&snippet.title).await?;\n    Ok(image)\n}\n\nasync fn notify_ready(title: &str) -> Result<()> {\n    tracing::info!(snippet = title, \"snippet export ready\");\n    Ok(())\n}";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab { Code, Preview, Style }
