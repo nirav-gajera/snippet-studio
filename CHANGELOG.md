@@ -2,6 +2,12 @@
 
 All notable changes to Snippet Studio are documented in this file.
 
+## [0.1.4] - 2026-12-24
+
+### Changed
+
+- Release contributor notes now resolve GitHub profiles and render clickable contributor avatars, with a name-only fallback for unlinked commits.
+
 ## [0.1.3] - 2026-12-24
 
 ### Added

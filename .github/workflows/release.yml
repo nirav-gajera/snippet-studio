@@ -26,6 +26,7 @@ jobs:
               env:
                   EVENT_BEFORE: ${{ github.event.before }}
                   COMMIT_SHA: ${{ github.sha }}
+                  GH_TOKEN: ${{ github.token }}
               run: |
                   set -euo pipefail
 
@@ -44,24 +45,45 @@ jobs:
 
                   if [[ -n "$base_sha" ]]; then
                     mapfile -t changed_files < <(git diff --name-only "$base_sha" "$COMMIT_SHA")
-                    contributor_names="$(git log --no-merges --format='%aN' "$base_sha..$COMMIT_SHA" | sort -u)"
+                    mapfile -t contributor_commits < <(git rev-list --no-merges "$base_sha..$COMMIT_SHA")
                   else
                     # No parent means this is the initial commit; every tracked file
                     # in its tree is part of the push.
                     mapfile -t changed_files < <(git ls-tree -r --name-only "$COMMIT_SHA")
-                    contributor_names="$(git log --no-merges --format='%aN' "$COMMIT_SHA")"
+                    mapfile -t contributor_commits < <(git rev-list --no-merges "$COMMIT_SHA")
                   fi
 
-                  # Publish names, not email addresses, in release notes. The
-                  # actor is a fallback when no commit author is available.
-                  if [[ -z "$contributor_names" ]]; then
-                    contributor_names="$GITHUB_ACTOR"
+                  # Resolve commit authors to GitHub @usernames so GitHub renders
+                  # clickable mentions and its native contributor avatar grid.
+                  declare -A resolved_contributors=()
+                  declare -A fallback_contributors=()
+
+                  for commit_sha in "${contributor_commits[@]}"; do
+                    [[ -z "$commit_sha" ]] && continue
+                    contributor_name="$(git show -s --format='%aN' "$commit_sha")"
+                    contributor_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit_sha" --jq '.author.login // empty' 2>/dev/null || true)"
+
+                    if [[ "$contributor_login" == 'github-actions[bot]' || "$contributor_name" == 'github-actions[bot]' ]]; then
+                      continue
+                    elif [[ -n "$contributor_login" ]]; then
+                      resolved_contributors["$contributor_login"]=1
+                    elif [[ -n "$contributor_name" ]]; then
+                      fallback_contributors["$contributor_name"]=1
+                    fi
+                  done
+
+                  if [[ ${#resolved_contributors[@]} -eq 0 && ${#fallback_contributors[@]} -eq 0 && -n "$GITHUB_ACTOR" && "$GITHUB_ACTOR" != 'github-actions[bot]' ]]; then
+                    resolved_contributors["$GITHUB_ACTOR"]=1
                   fi
+
                   {
                     echo '### Contributors'
-                    while IFS= read -r contributor; do
-                      [[ -n "$contributor" ]] && echo "- $contributor"
-                    done <<< "$contributor_names"
+                    for contributor_login in $(printf '%s\n' "${!resolved_contributors[@]}" | sort -u); do
+                      [[ -n "$contributor_login" ]] && echo "- @${contributor_login}"
+                    done
+                    for contributor_name in $(printf '%s\n' "${!fallback_contributors[@]}" | sort -u); do
+                      [[ -n "$contributor_name" ]] && echo "- ${contributor_name}"
+                    done
                   } > "$RUNNER_TEMP/contributors.md"
 
                   printf '%s\n' "${changed_files[@]}" > "$RUNNER_TEMP/changed-files.txt"
