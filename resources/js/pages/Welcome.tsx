@@ -184,7 +184,12 @@ renderSnippet(code, frame);`}
                     </span>
                     <span className="footer-links">
                         <span>Public workspace · No sign in required ·</span>
-                        <a href="https://niravgajera.indevs.in/" target="_blank" rel="noreferrer" title="Developer Profile">
+                        <a
+                            href="https://niravgajera.indevs.in/"
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Developer Profile"
+                        >
                             Nirav Gajera &nbsp;&nbsp;&nbsp;|
                         </a>
                         <a

@@ -1,207 +1,207 @@
 name: Release
 
 on:
-  push:
-    branches:
-      - main
+    push:
+        branches:
+            - main
 
 permissions:
-  contents: write
+    contents: write
 
 jobs:
-  release:
-    # A release push must never cause another release run.
-    if: github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
+    release:
+        # A release push must never cause another release run.
+        if: github.actor != 'github-actions[bot]'
+        runs-on: ubuntu-latest
 
-    steps:
-      - name: Check out the complete history
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        steps:
+            - name: Check out the complete history
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
 
-      - name: Detect release-worthy changes
-        id: changes
-        shell: bash
-        env:
-          EVENT_BEFORE: ${{ github.event.before }}
-          COMMIT_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
+            - name: Detect release-worthy changes
+              id: changes
+              shell: bash
+              env:
+                  EVENT_BEFORE: ${{ github.event.before }}
+                  COMMIT_SHA: ${{ github.sha }}
+              run: |
+                  set -euo pipefail
 
-          zero_sha='0000000000000000000000000000000000000000'
-          base_sha="$EVENT_BEFORE"
+                  zero_sha='0000000000000000000000000000000000000000'
+                  base_sha="$EVENT_BEFORE"
 
-          # The first push has an all-zero before; use its parent when one
-          # exists, otherwise inspect the complete first commit tree.
-          if [[ "$base_sha" == "$zero_sha" ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
-            if git rev-parse HEAD^ >/dev/null 2>&1; then
-              base_sha="$(git rev-parse HEAD^)"
-            else
-              base_sha=''
-            fi
-          fi
+                  # The first push has an all-zero before; use its parent when one
+                  # exists, otherwise inspect the complete first commit tree.
+                  if [[ "$base_sha" == "$zero_sha" ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+                    if git rev-parse HEAD^ >/dev/null 2>&1; then
+                      base_sha="$(git rev-parse HEAD^)"
+                    else
+                      base_sha=''
+                    fi
+                  fi
 
-          if [[ -n "$base_sha" ]]; then
-            mapfile -t changed_files < <(git diff --name-only "$base_sha" "$COMMIT_SHA")
-          else
-            # No parent means this is the initial commit; every tracked file
-            # in its tree is part of the push.
-            mapfile -t changed_files < <(git ls-tree -r --name-only "$COMMIT_SHA")
-          fi
+                  if [[ -n "$base_sha" ]]; then
+                    mapfile -t changed_files < <(git diff --name-only "$base_sha" "$COMMIT_SHA")
+                  else
+                    # No parent means this is the initial commit; every tracked file
+                    # in its tree is part of the push.
+                    mapfile -t changed_files < <(git ls-tree -r --name-only "$COMMIT_SHA")
+                  fi
 
-          printf '%s\n' "${changed_files[@]}" > "$RUNNER_TEMP/changed-files.txt"
+                  printf '%s\n' "${changed_files[@]}" > "$RUNNER_TEMP/changed-files.txt"
 
-          is_source_file() {
-            local file="$1"
+                  is_source_file() {
+                    local file="$1"
 
-            case "$file" in
-              .git/*|.github/*|node_modules/*|target/*|*/target/*|public/build/*|storage/*|vendor/*)
-                return 1
-                ;;
-              *.rs|*.ts|*.tsx|*.js|*.jsx|*.css|*.scss|*.html|*.sql|*.vue|*.go|*.py|*.java|*.rb|*.php|*.c|*.cc|*.cpp|*.h|*.hpp|*.swift|*.kt)
-                return 0
-                ;;
-              *)
-                return 1
-                ;;
-            esac
-          }
+                    case "$file" in
+                      .git/*|.github/*|node_modules/*|target/*|*/target/*|public/build/*|storage/*|vendor/*)
+                        return 1
+                        ;;
+                      *.rs|*.ts|*.tsx|*.js|*.jsx|*.css|*.scss|*.html|*.sql|*.vue|*.go|*.py|*.java|*.rb|*.php|*.c|*.cc|*.cpp|*.h|*.hpp|*.swift|*.kt)
+                        return 0
+                        ;;
+                      *)
+                        return 1
+                        ;;
+                    esac
+                  }
 
-          source_changed=false
-          changelog_changed=false
-          source_count=0
+                  source_changed=false
+                  changelog_changed=false
+                  source_count=0
 
-          while IFS= read -r file; do
-            [[ -z "$file" ]] && continue
-            if [[ "$file" == 'CHANGELOG.md' ]]; then
-              changelog_changed=true
-            fi
-            if is_source_file "$file"; then
-              source_changed=true
-              source_count=$((source_count + 1))
-            fi
-          done < "$RUNNER_TEMP/changed-files.txt"
+                  while IFS= read -r file; do
+                    [[ -z "$file" ]] && continue
+                    if [[ "$file" == 'CHANGELOG.md' ]]; then
+                      changelog_changed=true
+                    fi
+                    if is_source_file "$file"; then
+                      source_changed=true
+                      source_count=$((source_count + 1))
+                    fi
+                  done < "$RUNNER_TEMP/changed-files.txt"
 
-          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
-          echo "source_changed=$source_changed" >> "$GITHUB_OUTPUT"
-          echo "changelog_changed=$changelog_changed" >> "$GITHUB_OUTPUT"
-          echo "source_count=$source_count" >> "$GITHUB_OUTPUT"
-          echo "should_release=$([[ "$source_changed" == true && "$changelog_changed" == true ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+                  echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+                  echo "source_changed=$source_changed" >> "$GITHUB_OUTPUT"
+                  echo "changelog_changed=$changelog_changed" >> "$GITHUB_OUTPUT"
+                  echo "source_count=$source_count" >> "$GITHUB_OUTPUT"
+                  echo "should_release=$([[ "$source_changed" == true && "$changelog_changed" == true ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-      - name: Read the changelog version and release notes
-        id: version
-        if: steps.changes.outputs.should_release == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
+            - name: Read the changelog version and release notes
+              id: version
+              if: steps.changes.outputs.should_release == 'true'
+              shell: bash
+              run: |
+                  set -euo pipefail
 
-          # The first semver heading is the release version. Both
-          # `## [0.1.0]` and `## v0.1.0` forms are accepted.
-          version="$(grep -m1 -E '^##[[:space:]]+\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?' CHANGELOG.md | sed -E 's/^##[[:space:]]+\[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?.*$/\1/')"
-          if [[ -z "$version" || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo 'CHANGELOG.md must start with a semantic-version release heading.' >&2
-            exit 1
-          fi
+                  # The first semver heading is the release version. Both
+                  # `## [0.1.0]` and `## v0.1.0` forms are accepted.
+                  version="$(grep -m1 -E '^##[[:space:]]+\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?' CHANGELOG.md | sed -E 's/^##[[:space:]]+\[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?.*$/\1/')"
+                  if [[ -z "$version" || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                    echo 'CHANGELOG.md must start with a semantic-version release heading.' >&2
+                    exit 1
+                  fi
 
-          tag="v$version"
-          notes_path="$RUNNER_TEMP/release-notes.md"
+                  tag="v$version"
+                  notes_path="$RUNNER_TEMP/release-notes.md"
 
-          awk -v version="$version" '
-            /^##[[:space:]]+/ {
-              if (found) exit
-              if ($0 ~ "(^|[^0-9])v?" version "([^0-9]|$)") found = 1
-            }
-            found { print }
-          ' CHANGELOG.md > "$notes_path"
+                  awk -v version="$version" '
+                    /^##[[:space:]]+/ {
+                      if (found) exit
+                      if ($0 ~ "(^|[^0-9])v?" version "([^0-9]|$)") found = 1
+                    }
+                    found { print }
+                  ' CHANGELOG.md > "$notes_path"
 
-          if [[ ! -s "$notes_path" ]]; then
-            echo "Could not extract the changelog section for $version." >&2
-            exit 1
-          fi
+                  if [[ ! -s "$notes_path" ]]; then
+                    echo "Could not extract the changelog section for $version." >&2
+                    exit 1
+                  fi
 
-          if git show-ref --tags --verify --quiet "refs/tags/$tag" || \
-             git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            duplicate=true
-          else
-            duplicate=false
-          fi
+                  if git show-ref --tags --verify --quiet "refs/tags/$tag" || \
+                     git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+                    duplicate=true
+                  else
+                    duplicate=false
+                  fi
 
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "notes_path=$notes_path" >> "$GITHUB_OUTPUT"
-          echo "duplicate=$duplicate" >> "$GITHUB_OUTPUT"
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  echo "notes_path=$notes_path" >> "$GITHUB_OUTPUT"
+                  echo "duplicate=$duplicate" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Rust and the WASM target
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
+            - name: Set up Rust and the WASM target
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: wasm32-unknown-unknown
 
-      - name: Set up Node.js
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+            - name: Set up Node.js
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
 
-      - name: Install frontend dependencies
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        run: npm ci
+            - name: Install frontend dependencies
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              run: npm ci
 
-      - name: Build the frontend and Rust Studio WASM
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm run build
-          cargo install wasm-bindgen-cli --version 0.2.130 --locked
-          npm run build:studio
+            - name: Build the frontend and Rust Studio WASM
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  npm run build
+                  cargo install wasm-bindgen-cli --version 0.2.130 --locked
+                  npm run build:studio
 
-      - name: Build the release binary
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        run: cargo build --release
+            - name: Build the release binary
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              run: cargo build --release
 
-      - name: Package release artifacts
-        id: package
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        shell: bash
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
+            - name: Package release artifacts
+              id: package
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              shell: bash
+              env:
+                  VERSION: ${{ steps.version.outputs.version }}
+              run: |
+                  set -euo pipefail
 
-          package_dir="dist/snippet-studio-${VERSION}-linux-x86_64"
-          mkdir -p "$package_dir/bin" "$package_dir/public"
+                  package_dir="dist/snippet-studio-${VERSION}-linux-x86_64"
+                  mkdir -p "$package_dir/bin" "$package_dir/public"
 
-          # This repository ships a Rust server binary plus the built
-          # Inertia assets and Rust/WASM Studio bundle under public/build.
-          cp target/release/snippet-studio "$package_dir/bin/"
-          cp -R public/build "$package_dir/public/"
-          cp README.md CHANGELOG.md "$package_dir/"
+                  # This repository ships a Rust server binary plus the built
+                  # Inertia assets and Rust/WASM Studio bundle under public/build.
+                  cp target/release/snippet-studio "$package_dir/bin/"
+                  cp -R public/build "$package_dir/public/"
+                  cp README.md CHANGELOG.md "$package_dir/"
 
-          archive="dist/snippet-studio-v${VERSION}-linux-x86_64.tar.gz"
-          tar -czf "$archive" -C dist "snippet-studio-${VERSION}-linux-x86_64"
-          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+                  archive="dist/snippet-studio-v${VERSION}-linux-x86_64.tar.gz"
+                  tar -czf "$archive" -C dist "snippet-studio-${VERSION}-linux-x86_64"
+                  echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
-      - name: Create and push the Git tag
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        shell: bash
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -a "$RELEASE_TAG" "$GITHUB_SHA" -m "Release $RELEASE_TAG"
-          git push origin "$RELEASE_TAG"
+            - name: Create and push the Git tag
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              shell: bash
+              env:
+                  RELEASE_TAG: ${{ steps.version.outputs.tag }}
+              run: |
+                  set -euo pipefail
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  git tag -a "$RELEASE_TAG" "$GITHUB_SHA" -m "Release $RELEASE_TAG"
+                  git push origin "$RELEASE_TAG"
 
-      - name: Create the GitHub Release
-        if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          body_path: ${{ steps.version.outputs.notes_path }}
-          files: ${{ steps.package.outputs.archive }}
-          generate_release_notes: false
-          fail_on_unmatched_files: true
+            - name: Create the GitHub Release
+              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              uses: softprops/action-gh-release@v2
+              with:
+                  tag_name: ${{ steps.version.outputs.tag }}
+                  body_path: ${{ steps.version.outputs.notes_path }}
+                  files: ${{ steps.package.outputs.archive }}
+                  generate_release_notes: false
+                  fail_on_unmatched_files: true
