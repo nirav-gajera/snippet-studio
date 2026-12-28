@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **Rust**: `1.99+` (edition `2024`) with `rustfmt`, `clippy`, and the WebAssembly target (`rustup target add wasm32-unknown-unknown`).
-- **wasm-bindgen CLI**: `0.2.105`, matching `studio-wasm/Cargo.toml` (`cargo install wasm-bindgen-cli --version 0.2.105`).
+- **wasm-bindgen CLI**: `0.2.130`, matching `studio-wasm/Cargo.toml` (`cargo install wasm-bindgen-cli --version 0.2.130 --locked`).
 - **Node.js**: `22.18+`, `24.11+`, or `26+` (`package.json`). Use `npm.cmd` in Windows PowerShell if `npm` script execution is restricted.
 - **Laravel CLI** (optional): `0.5+`; if unavailable, substitute `cargo run -- <command>`.
 

@@ -27,7 +27,63 @@ export default function Welcome() {
 
     return (
         <>
-            <Head title="Snippet Studio - Make your code worth sharing" />
+            <Head title="Snippet Studio - Make your code worth sharing">
+                <meta
+                    name="description"
+                    content="Snippet Studio turns source code into polished, shareable code artwork with formatting, presets, syntax highlighting, and PNG export."
+                    head-key="description"
+                />
+                <meta name="author" content="Nirav Gajera" head-key="author" />
+                <link rel="canonical" href="https://snippetstudio.onrender.com/" head-key="canonical" />
+                <meta property="og:type" content="website" head-key="og:type" />
+                <meta property="og:site_name" content="Snippet Studio" head-key="og:site_name" />
+                <meta property="og:title" content="Snippet Studio - Make your code worth sharing" head-key="og:title" />
+                <meta
+                    property="og:description"
+                    content="Format, style, compare, and export beautiful code screenshots in your browser."
+                    head-key="og:description"
+                />
+                <meta property="og:url" content="https://snippetstudio.onrender.com/" head-key="og:url" />
+                <meta name="twitter:card" content="summary" head-key="twitter:card" />
+                <meta
+                    name="twitter:title"
+                    content="Snippet Studio - Make your code worth sharing"
+                    head-key="twitter:title"
+                />
+                <meta
+                    name="twitter:description"
+                    content="Create polished code artwork and export it as a PNG without an account."
+                    head-key="twitter:description"
+                />
+                <script type="application/ld+json" head-key="structured-data">
+                    {JSON.stringify({
+                        '@context': 'https://schema.org',
+                        '@graph': [
+                            {
+                                '@type': 'WebSite',
+                                name: 'Snippet Studio',
+                                url: 'https://snippetstudio.onrender.com/',
+                                description:
+                                    'A browser-based tool for turning source code into polished, shareable artwork.',
+                                author: {
+                                    '@type': 'Person',
+                                    name: 'Nirav Gajera',
+                                    url: 'http://niravgajera.indevs.in/',
+                                },
+                            },
+                            {
+                                '@type': 'WebApplication',
+                                name: 'Snippet Studio',
+                                url: 'https://snippetstudio.onrender.com/studio',
+                                applicationCategory: 'DeveloperApplication',
+                                operatingSystem: 'Any',
+                                browserRequirements: 'Requires JavaScript and WebAssembly',
+                                offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+                            },
+                        ],
+                    })}
+                </script>
+            </Head>
             <div className="site-shell">
                 <header className="topbar public-topbar">
                     <Link href="/" className="brand">

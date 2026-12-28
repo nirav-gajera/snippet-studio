@@ -8,9 +8,9 @@ Thank you for contributing to Snippet Studio. This guide covers local setup, rep
   ```powershell
   rustup target add wasm32-unknown-unknown
   ```
-- **wasm-bindgen CLI**: Version `0.2.105` (must match `wasm-bindgen = "=0.2.105"` in `studio-wasm/Cargo.toml`):
+- **wasm-bindgen CLI**: Version `0.2.130` (must match `wasm-bindgen = "=0.2.130"` in `studio-wasm/Cargo.toml`):
   ```powershell
-  cargo install wasm-bindgen-cli --version 0.2.105
+  cargo install wasm-bindgen-cli --version 0.2.130 --locked
   ```
 - **Node.js**: `22.18+` / `24.11+` / `26+` (matches `engines.node` in `package.json`). On Windows PowerShell, use `npm.cmd`.
 - **Database**: SQLite works out of the box via `.env.example` (`DB_CONNECTION=sqlite`). CI runs Rust tests against PostgreSQL 18.
@@ -69,6 +69,10 @@ npm.cmd run build:studio
 If your changes affect behavior, routes, setup, or tests:
 1. Add or update automated tests under `tests/` (or unit tests in the relevant module).
 2. Update the affected files under `docs/`, `README.md`, and `CHANGELOG.md` following the mapping in `AGENTS.md`.
+
+## Releases
+
+`.github/workflows/release.yml` automatically builds, tags (`vX.Y.Z`), and creates a GitHub Release on pushes to `main` when both a source file and `CHANGELOG.md` are modified. Keep the latest semantic-version heading (`## [X.Y.Z] - YYYY-MM-DD`) at the top of `CHANGELOG.md`.
 
 ## Submitting pull requests
 
