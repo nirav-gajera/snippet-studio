@@ -9,10 +9,13 @@ permissions:
     contents: write
 
 jobs:
-    release:
-        # A release push must never cause another release run.
+    detect:
         if: github.actor != 'github-actions[bot]'
         runs-on: ubuntu-latest
+        outputs:
+            should_release: ${{ steps.changes.outputs.should_release }}
+            versions: ${{ steps.changes.outputs.versions }}
+            contributors_b64: ${{ steps.changes.outputs.contributors_b64 }}
 
         steps:
             - name: Check out the complete history
@@ -20,7 +23,7 @@ jobs:
               with:
                   fetch-depth: 0
 
-            - name: Detect release-worthy changes
+            - name: Detect release-worthy changes and missing releases
               id: changes
               shell: bash
               env:
@@ -47,17 +50,14 @@ jobs:
                     mapfile -t changed_files < <(git diff --name-only "$base_sha" "$COMMIT_SHA")
                     mapfile -t contributor_commits < <(git rev-list --no-merges "$base_sha..$COMMIT_SHA")
                   else
-                    # No parent means this is the initial commit; every tracked file
-                    # in its tree is part of the push.
                     mapfile -t changed_files < <(git ls-tree -r --name-only "$COMMIT_SHA")
                     mapfile -t contributor_commits < <(git rev-list --no-merges "$COMMIT_SHA")
                   fi
 
-                  # Resolve commit authors to GitHub @usernames so GitHub renders
-                  # clickable mentions and its native contributor avatar grid.
+                  # Resolve commit authors to GitHub accounts for release notes while
+                  # deduplicating by username and excluding the release bot.
                   declare -A resolved_contributors=()
                   declare -A fallback_contributors=()
-
                   for commit_sha in "${contributor_commits[@]}"; do
                     [[ -z "$commit_sha" ]] && continue
                     contributor_name="$(git show -s --format='%aN' "$commit_sha")"
@@ -66,27 +66,26 @@ jobs:
                     if [[ "$contributor_login" == 'github-actions[bot]' || "$contributor_name" == 'github-actions[bot]' ]]; then
                       continue
                     elif [[ -n "$contributor_login" ]]; then
-                      resolved_contributors["$contributor_login"]=1
+                      resolved_contributors["$contributor_login"]="$contributor_name"
                     elif [[ -n "$contributor_name" ]]; then
                       fallback_contributors["$contributor_name"]=1
                     fi
                   done
 
                   if [[ ${#resolved_contributors[@]} -eq 0 && ${#fallback_contributors[@]} -eq 0 && -n "$GITHUB_ACTOR" && "$GITHUB_ACTOR" != 'github-actions[bot]' ]]; then
-                    resolved_contributors["$GITHUB_ACTOR"]=1
+                    resolved_contributors["$GITHUB_ACTOR"]="$GITHUB_ACTOR"
                   fi
 
                   {
                     echo '### Contributors'
                     for contributor_login in $(printf '%s\n' "${!resolved_contributors[@]}" | sort -u); do
-                      [[ -n "$contributor_login" ]] && echo "- @${contributor_login}"
+                      contributor_name="${resolved_contributors[$contributor_login]}"
+                      [[ -n "$contributor_login" ]] && echo "- [<img src=\"https://github.com/${contributor_login}.png?size=64\" alt=\"${contributor_name}'s GitHub avatar\" width=\"24\" height=\"24\" align=\"absmiddle\" />](https://github.com/${contributor_login}) [@${contributor_login}](https://github.com/${contributor_login})"
                     done
                     for contributor_name in $(printf '%s\n' "${!fallback_contributors[@]}" | sort -u); do
                       [[ -n "$contributor_name" ]] && echo "- ${contributor_name}"
                     done
                   } > "$RUNNER_TEMP/contributors.md"
-
-                  printf '%s\n' "${changed_files[@]}" > "$RUNNER_TEMP/changed-files.txt"
 
                   is_source_file() {
                     local file="$1"
@@ -110,87 +109,65 @@ jobs:
 
                   while IFS= read -r file; do
                     [[ -z "$file" ]] && continue
-                    if [[ "$file" == 'CHANGELOG.md' ]]; then
-                      changelog_changed=true
-                    fi
+                    [[ "$file" == 'CHANGELOG.md' ]] && changelog_changed=true
                     if is_source_file "$file"; then
                       source_changed=true
                       source_count=$((source_count + 1))
                     fi
-                  done < "$RUNNER_TEMP/changed-files.txt"
+                  done < <(printf '%s\n' "${changed_files[@]}")
 
-                  echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+                  # Read every semantic-version heading, then keep only versions whose
+                  # vX.Y.Z tag does not already exist locally or on origin.
+                  mapfile -t changelog_versions < <(
+                    grep -E '^##[[:space:]]+\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?' CHANGELOG.md |
+                      sed -E 's/^##[[:space:]]+\[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?.*$/\1/'
+                  )
+                  missing_versions=()
+                  for version in "${changelog_versions[@]}"; do
+                    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+                    tag="v$version"
+                    if ! git show-ref --tags --verify --quiet "refs/tags/$tag" && \
+                       ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+                      missing_versions+=("$version")
+                    fi
+                  done
+
+                  versions_json="$(printf '%s\n' "${missing_versions[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')"
+                  contributors_b64="$(base64 -w0 "$RUNNER_TEMP/contributors.md")"
+
                   echo "source_changed=$source_changed" >> "$GITHUB_OUTPUT"
                   echo "changelog_changed=$changelog_changed" >> "$GITHUB_OUTPUT"
                   echo "source_count=$source_count" >> "$GITHUB_OUTPUT"
-                  echo "should_release=$([[ "$source_changed" == true && "$changelog_changed" == true ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-                  echo "contributors_path=$RUNNER_TEMP/contributors.md" >> "$GITHUB_OUTPUT"
+                  echo "versions=$versions_json" >> "$GITHUB_OUTPUT"
+                  echo "contributors_b64=$contributors_b64" >> "$GITHUB_OUTPUT"
+                  echo "should_release=$([[ "$source_changed" == true && "$changelog_changed" == true && ${#missing_versions[@]} -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-            - name: Read the changelog version and release notes
-              id: version
-              if: steps.changes.outputs.should_release == 'true'
-              shell: bash
-              run: |
-                  set -euo pipefail
+    build:
+        needs: detect
+        if: needs.detect.outputs.should_release == 'true'
+        runs-on: ubuntu-latest
 
-                  # The first semver heading is the release version. Both
-                  # `## [0.1.0]` and `## v0.1.0` forms are accepted.
-                  version="$(grep -m1 -E '^##[[:space:]]+\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?' CHANGELOG.md | sed -E 's/^##[[:space:]]+\[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?.*$/\1/')"
-                  if [[ -z "$version" || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                    echo 'CHANGELOG.md must start with a semantic-version release heading.' >&2
-                    exit 1
-                  fi
-
-                  tag="v$version"
-                  notes_path="$RUNNER_TEMP/release-notes.md"
-
-                  awk -v version="$version" '
-                    /^##[[:space:]]+/ {
-                      if (found) exit
-                      if ($0 ~ "(^|[^0-9])v?" version "([^0-9]|$)") found = 1
-                    }
-                    found { print }
-                  ' CHANGELOG.md > "$notes_path"
-
-                  if [[ ! -s "$notes_path" ]]; then
-                    echo "Could not extract the changelog section for $version." >&2
-                    exit 1
-                  fi
-
-                  printf '\n' >> "$notes_path"
-                  cat "${{ steps.changes.outputs.contributors_path }}" >> "$notes_path"
-
-                  if git show-ref --tags --verify --quiet "refs/tags/$tag" || \
-                     git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-                    duplicate=true
-                  else
-                    duplicate=false
-                  fi
-
-                  echo "version=$version" >> "$GITHUB_OUTPUT"
-                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
-                  echo "notes_path=$notes_path" >> "$GITHUB_OUTPUT"
-                  echo "duplicate=$duplicate" >> "$GITHUB_OUTPUT"
+        steps:
+            - name: Check out the complete history
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
 
             - name: Set up Rust and the WASM target
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
               uses: dtolnay/rust-toolchain@stable
               with:
                   targets: wasm32-unknown-unknown
 
             - name: Set up Node.js
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
               uses: actions/setup-node@v4
               with:
                   node-version: 22
                   cache: npm
 
             - name: Install frontend dependencies
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
               run: npm ci
 
             - name: Build the frontend and Rust Studio WASM
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
               shell: bash
               run: |
                   set -euo pipefail
@@ -199,36 +176,103 @@ jobs:
                   npm run build:studio
 
             - name: Build the release binary
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
               run: cargo build --release
 
-            - name: Package release artifacts
-              id: package
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+            - name: Package the release artifact once
               shell: bash
-              env:
-                  VERSION: ${{ steps.version.outputs.version }}
               run: |
                   set -euo pipefail
-
-                  package_dir="dist/snippet-studio-${VERSION}-linux-x86_64"
+                  package_dir="dist/snippet-studio-build-linux-x86_64"
                   mkdir -p "$package_dir/bin" "$package_dir/public"
 
-                  # This repository ships a Rust server binary plus the built
-                  # Inertia assets and Rust/WASM Studio bundle under public/build.
                   cp target/release/snippet-studio "$package_dir/bin/"
                   cp -R public/build "$package_dir/public/"
                   cp README.md CHANGELOG.md "$package_dir/"
 
-                  archive="dist/snippet-studio-v${VERSION}-linux-x86_64.tar.gz"
-                  tar -czf "$archive" -C dist "snippet-studio-${VERSION}-linux-x86_64"
-                  echo "archive=$archive" >> "$GITHUB_OUTPUT"
+                  tar -czf dist/snippet-studio-build-linux-x86_64.tar.gz -C dist snippet-studio-build-linux-x86_64
 
-            - name: Create and push the Git tag
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+            - name: Upload the release artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: snippet-studio-release-build
+                  path: dist/snippet-studio-build-linux-x86_64.tar.gz
+                  if-no-files-found: error
+
+    release:
+        needs:
+            - detect
+            - build
+        if: needs.detect.outputs.should_release == 'true'
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                version: ${{ fromJSON(needs.detect.outputs.versions) }}
+
+        steps:
+            - name: Check out the complete history
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Download the release artifact
+              uses: actions/download-artifact@v4
+              with:
+                  name: snippet-studio-release-build
+                  path: dist/build
+
+            - name: Prepare release notes and versioned artifact
+              id: release_data
               shell: bash
               env:
-                  RELEASE_TAG: ${{ steps.version.outputs.tag }}
+                  VERSION: ${{ matrix.version }}
+                  CONTRIBUTORS_B64: ${{ needs.detect.outputs.contributors_b64 }}
+              run: |
+                  set -euo pipefail
+
+                  tag="v${VERSION}"
+                  notes_path="$RUNNER_TEMP/release-notes-${VERSION}.md"
+                  awk -v version="$VERSION" '
+                    /^##[[:space:]]+/ {
+                      if (found) exit
+                      if ($0 ~ "(^|[^0-9])v?" version "([^0-9]|$)") found = 1
+                    }
+                    found { print }
+                  ' CHANGELOG.md > "$notes_path"
+
+                  if [[ ! -s "$notes_path" ]]; then
+                    echo "Could not extract the changelog section for $VERSION." >&2
+                    exit 1
+                  fi
+
+                  printf '\n' >> "$notes_path"
+                  printf '%s' "$CONTRIBUTORS_B64" | base64 -d >> "$notes_path"
+
+                  archive="dist/snippet-studio-${tag}-linux-x86_64.tar.gz"
+                  cp dist/build/snippet-studio-build-linux-x86_64.tar.gz "$archive"
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  echo "notes_path=$notes_path" >> "$GITHUB_OUTPUT"
+                  echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+            - name: Check whether this release tag already exists
+              id: tag_check
+              shell: bash
+              env:
+                  RELEASE_TAG: ${{ steps.release_data.outputs.tag }}
+              run: |
+                  set -euo pipefail
+                  if git show-ref --tags --verify --quiet "refs/tags/$RELEASE_TAG" || \
+                     git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+                    echo 'exists=true' >> "$GITHUB_OUTPUT"
+                  else
+                    echo 'exists=false' >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Create and push the Git tag
+              if: steps.tag_check.outputs.exists == 'false'
+              shell: bash
+              env:
+                  RELEASE_TAG: ${{ steps.release_data.outputs.tag }}
               run: |
                   set -euo pipefail
                   git config user.name 'github-actions[bot]'
@@ -237,11 +281,11 @@ jobs:
                   git push origin "$RELEASE_TAG"
 
             - name: Create the GitHub Release
-              if: steps.changes.outputs.should_release == 'true' && steps.version.outputs.duplicate == 'false'
+              if: steps.tag_check.outputs.exists == 'false'
               uses: softprops/action-gh-release@v2
               with:
-                  tag_name: ${{ steps.version.outputs.tag }}
-                  body_path: ${{ steps.version.outputs.notes_path }}
-                  files: ${{ steps.package.outputs.archive }}
+                  tag_name: ${{ steps.release_data.outputs.tag }}
+                  body_path: ${{ steps.release_data.outputs.notes_path }}
+                  files: ${{ steps.release_data.outputs.archive }}
                   generate_release_notes: false
                   fail_on_unmatched_files: true
