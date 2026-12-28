@@ -2,6 +2,12 @@
 
 All notable changes to Snippet Studio are documented in this file.
 
+## [0.1.5] - 2026-12-28
+
+### Added
+
+- Added Google Search Console verification metadata to the public landing page and Studio shell.
+
 ## [0.1.4] - 2026-12-24
 
 ### Changed
