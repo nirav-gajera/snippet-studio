@@ -21,6 +21,12 @@ The `/studio` workspace runs in WebAssembly (`studio-wasm/src/lib.rs`) while `sr
 - **Canvas & Code controls**: Filename, card color picker, artwork background (`none`, `aurora`, `sunset`, `ocean`, `lavender`, `paper`), padding (`20–80px`), output scale (`1×`, `2× Retina`, `3×`), font size (`12–22px`), and line numbers toggle.
 - **UI controls currently pending wiring in `studio-wasm`**: The header appearance button, paste-cleanup checkboxes (`Markdown fences`, `Copied line numbers`), and `Fit` / `100%` stage zoom buttons render in the markup without click/change handlers yet.
 
+## Footer branding
+
+The Presentation inspector includes a single footer-branding group with an icon-only platform selector and an independent text field. The supported platforms are GitHub, LinkedIn, Website, and None. The default is GitHub plus `snippet studio`; selecting None hides only the icon, so custom text remains editable and visible. Empty text is valid and removes the left footer content entirely.
+
+`footerPlatform` and `footerText` are saved in the existing `snippet-studio-draft` localStorage object. Older drafts that do not contain these properties use the defaults, while explicit `none` and empty-string values are restored unchanged. The same values are passed to both live preview cards and the Rust/WASM canvas PNG renderer. The provided `docs/github-icon.png`, `docs/linkedin-icon.png`, `docs/browser-icon.png`, and `docs/none-icon.png` files are embedded as data URLs, so export waits for the selected icon to load before capturing the canvas.
+
 ## PNG export
 
 Clicking **Export PNG** or **Download PNG** invokes `export_png` in `studio-wasm/src/lib.rs`, which draws the selected background (card-only for `none` or a 3-stop linear gradient with `72px` outer margin), rounded card shadow, window dots, filename, syntax-colored wrapped lines, and footer onto an offscreen `<canvas>` scaled by `1×`–`3×`, then triggers a `<filename>.png` download.

@@ -1,7 +1,8 @@
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
+use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlImageElement};
 
 const STARTER: &str = "pub async fn share(snippet: Snippet) -> Result<Image> {\n    let formatted = format_code(&snippet.source)?;\n    let artwork = render_artwork(formatted, snippet.style)?;\n    let image = export_png(artwork).await?;\n    notify_ready(&snippet.title).await?;\n    Ok(image)\n}\n\nasync fn notify_ready(title: &str) -> Result<()> {\n    tracing::info!(snippet = title, \"snippet export ready\");\n    Ok(())\n}";
 
@@ -24,6 +25,74 @@ enum Background {
     Ocean,
     Lavender,
     Paper,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum FooterPlatform {
+    Github,
+    Linkedin,
+    Website,
+    None,
+}
+
+impl FooterPlatform {
+    fn from_value(value: &str) -> Self {
+        match value {
+            "linkedin" => Self::Linkedin,
+            "website" => Self::Website,
+            "none" => Self::None,
+            _ => Self::Github,
+        }
+    }
+
+    fn value(self) -> &'static str {
+        match self {
+            Self::Github => "github",
+            Self::Linkedin => "linkedin",
+            Self::Website => "website",
+            Self::None => "none",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Github => "GitHub",
+            Self::Linkedin => "LinkedIn",
+            Self::Website => "Website",
+            Self::None => "No icon",
+        }
+    }
+}
+
+fn footer_icon_data(platform: FooterPlatform) -> Option<String> {
+    let bytes = match platform {
+        FooterPlatform::Github => include_bytes!("../../docs/github-icon.png").as_slice(),
+        FooterPlatform::Linkedin => include_bytes!("../../docs/linkedin-icon.png").as_slice(),
+        FooterPlatform::Website => include_bytes!("../../docs/browser-icon.png").as_slice(),
+        FooterPlatform::None => return None,
+    };
+    Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
+}
+
+fn footer_asset_data(platform: FooterPlatform) -> String {
+    match platform {
+        FooterPlatform::Github => format!(
+            "data:image/png;base64,{}",
+            STANDARD.encode(include_bytes!("../../docs/github-icon.png"))
+        ),
+        FooterPlatform::Linkedin => format!(
+            "data:image/png;base64,{}",
+            STANDARD.encode(include_bytes!("../../docs/linkedin-icon.png"))
+        ),
+        FooterPlatform::Website => format!(
+            "data:image/png;base64,{}",
+            STANDARD.encode(include_bytes!("../../docs/browser-icon.png"))
+        ),
+        FooterPlatform::None => format!(
+            "data:image/png;base64,{}",
+            STANDARD.encode(include_bytes!("../../docs/none-icon.png"))
+        ),
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -101,6 +170,40 @@ fn settings_from_draft(draft: Option<&serde_json::Value>, key: &str, fallback: S
 }
 
 #[component]
+fn FooterPlatformPicker(
+    platform: ReadSignal<FooterPlatform>,
+    set_platform: WriteSignal<FooterPlatform>,
+) -> impl IntoView {
+    let (open, set_open) = signal(false);
+    let options = [
+        FooterPlatform::Github,
+        FooterPlatform::Linkedin,
+        FooterPlatform::Website,
+        FooterPlatform::None,
+    ];
+
+    view! {
+        <div class="footer-platform-picker">
+            <button class="footer-platform-trigger" type="button" aria-label="Choose footer platform" title="Choose footer platform" aria-haspopup="menu" on:click=move |_| set_open.update(|value| *value = !*value)>
+                <img src=move || footer_asset_data(platform.get()) alt=move || platform.get().label() />
+            </button>
+            {move || if open.get() {
+                Some(view! {
+                    <div class="footer-platform-menu" role="menu">
+                        {options.into_iter().map(|option| view! {
+                            <button class="footer-platform-option" type="button" role="menuitem" aria-label=option.label() title=option.label() on:click=move |_| { set_platform.set(option); set_open.set(false); }>
+                                <img src=footer_asset_data(option) alt="" aria-hidden="true" />
+                                <span>{option.label()}</span>
+                            </button>
+                        }).collect_view()}
+                    </div>
+                })
+            } else { None }}
+        </div>
+    }
+}
+
+#[component]
 fn Studio() -> impl IntoView {
     let draft = load_draft();
     let restored = draft.is_some();
@@ -115,6 +218,20 @@ fn Studio() -> impl IntoView {
     let (code, set_code) = signal(draft_text("code", STARTER));
     let (title, set_title) = signal(draft_text("title", "share.rs"));
     let (language, set_language) = signal(draft_text("language", "Rust"));
+    let footer_platform = draft
+        .as_ref()
+        .and_then(|value| value.get("footerPlatform"))
+        .and_then(|value| value.as_str())
+        .map(FooterPlatform::from_value)
+        .unwrap_or(FooterPlatform::Github);
+    let footer_text = draft
+        .as_ref()
+        .and_then(|value| value.get("footerText"))
+        .and_then(|value| value.as_str())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| "snippet studio".into());
+    let (footer_platform, set_footer_platform) = signal(footer_platform);
+    let (footer_text, set_footer_text) = signal(footer_text);
     let (preset, set_preset) = signal(
         match draft
             .as_ref()
@@ -197,7 +314,7 @@ fn Studio() -> impl IntoView {
     };
     let save = move |_| {
         if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-            let state = serde_json::json!({"code":code.get(),"title":title.get(),"language":language.get(),"preset":if preset.get() == Preset::Tutorial { "tutorial" } else { "team" },"compare":compare.get(),"compare_side":compare_side.get(),"left":settings_json(&left.get()),"right":settings_json(&right.get())});
+            let state = serde_json::json!({"code":code.get(),"title":title.get(),"language":language.get(),"footerPlatform":footer_platform.get().value(),"footerText":footer_text.get(),"preset":if preset.get() == Preset::Tutorial { "tutorial" } else { "team" },"compare":compare.get(),"compare_side":compare_side.get(),"left":settings_json(&left.get()),"right":settings_json(&right.get())});
             let _ = storage.set_item("snippet-studio-draft", &state.to_string());
             set_save_label.set("Saved!".into());
             set_notice.set("Draft saved in this browser".into());
@@ -223,7 +340,14 @@ fn Studio() -> impl IntoView {
         }
     };
     let export = move |_| {
-        export_png(&code.get(), &title.get(), &language.get(), &selected());
+        export_png(
+            &code.get(),
+            &title.get(),
+            &language.get(),
+            &selected(),
+            footer_platform.get(),
+            &footer_text.get(),
+        );
         set_notice.set("PNG export started".into());
     };
 
@@ -245,15 +369,16 @@ fn Studio() -> impl IntoView {
                 <section class="stage-panel" class:mobile-hidden=move || tab.get() == Tab::Code>
                     <div class="stage-toolbar"><div><button class:selected=move || !compare.get() on:click=move |_| set_compare.set(false)>"Single"</button><button class:selected=compare on:click=move |_| set_compare.set(true)>"Compare"</button></div><span>{move || format!("{} × {} px", 920 * selected().scale, 260 + selected().padding * 2 + 84 + code.get().lines().count() as u32 * selected().font_size * 2)}</span><div><button>"Fit"</button><button>"100%"</button></div></div>
                     <div class="stage" class:compare-stage=compare style=move || format!("background-image:{};background-size:cover", background_css(selected().stage))>
-                        <Preview title=title code=code language=language settings=left/>
-                        {move || if compare.get() { Some(view! { <Preview title=title code=code language=language settings=right/> }) } else { None }}
+                        <Preview title=title code=code language=language settings=left footer_platform=footer_platform footer_text=footer_text/>
+                        {move || if compare.get() { Some(view! { <Preview title=title code=code language=language settings=right footer_platform=footer_platform footer_text=footer_text/> }) } else { None }}
                     </div>
                     <div class="template-drawer"><span>"Templates"</span><button class:chosen=move || preset.get() == Preset::Team on:click=move |_| choose(Preset::Team)>"Team Chat"</button><button class:chosen=move || preset.get() == Preset::Tutorial on:click=move |_| choose(Preset::Tutorial)>"Tutorial"</button></div>
                 </section>
                 <aside class="inspector panel" class:mobile-hidden=move || tab.get() != Tab::Style><span class="inspector-status">{notice}</span><div class="panel-heading"><span>"Presentation"</span></div>
                     <div class="inspector-section"><small>"Preset"</small><div class="preset-list"><button class:selected=move || preset.get() == Preset::Team on:click=move |_| choose(Preset::Team)>"Team Chat ↗"</button><button class:selected=move || preset.get() == Preset::Tutorial on:click=move |_| choose(Preset::Tutorial)>"Tutorial ↗"</button></div>{move || if compare.get() { Some(view! { <div class="compare-target"><small>"Editing comparison"</small><div class="preset-list"><button class:selected=move || !compare_side.get() on:click=move |_| set_compare_side.set(false)>"Left card 1"</button><button class:selected=compare_side on:click=move |_| set_compare_side.set(true)>"Right card 2"</button></div></div> }) } else { None }}</div>
                     <div class="inspector-section"><small>"Canvas"</small><label>"Filename"<input class="inspector-text" prop:value=title on:input=move |ev| set_title.set(event_target_value(&ev))/></label><label>"Background"<input type="color" prop:value=move || selected().card on:input=move |ev| { let mut next=selected(); next.card=event_target_value(&ev); update_selected(next); }/></label><label>"Artwork background"<select prop:value=move || background_name(selected().stage) on:change=move |ev| { let mut next=selected(); next.stage=background_value(&event_target_value(&ev)); update_selected(next); }>{move || ["none","aurora","sunset","ocean","lavender","paper"].into_iter().map(|item| view! { <option value=item>{item}</option> }).collect_view()}</select></label><label>"Padding"<input type="range" min="20" max="80" prop:value=move || selected().padding.to_string() on:input=move |ev| { let mut next=selected(); next.padding=event_target_value(&ev).parse().unwrap_or(36); update_selected(next); }/></label><label>"Output scale"<select prop:value=move || selected().scale.to_string() on:change=move |ev| { let mut next=selected(); next.scale=event_target_value(&ev).parse().unwrap_or(2); update_selected(next); }><option value="1">"1×"</option><option value="2">"2× Retina"</option><option value="3">"3×"</option></select></label></div>
-                    <div class="inspector-section"><small>"Code"</small><label>"Font size"<input type="range" min="12" max="22" prop:value=move || selected().font_size.to_string() on:input=move |ev| { let mut next=selected(); next.font_size=event_target_value(&ev).parse().unwrap_or(15); update_selected(next); }/></label><label>"Line numbers"<input type="checkbox" prop:checked=move || selected().line_numbers on:change=move |_| { let mut next=selected(); next.line_numbers=!next.line_numbers; update_selected(next); }/></label></div>
+                     <div class="inspector-section"><small>"Footer branding"</small><div class="footer-branding-group"><FooterPlatformPicker platform=footer_platform set_platform=set_footer_platform/><input class="footer-branding-text" prop:value=footer_text placeholder="snippet studio" aria-label="Footer branding text" on:input=move |ev| set_footer_text.set(event_target_value(&ev))/></div><small class="control-hint">"Choose an icon independently, or leave both fields empty."</small></div>
+                     <div class="inspector-section"><small>"Code"</small><label>"Font size"<input type="range" min="12" max="22" prop:value=move || selected().font_size.to_string() on:input=move |ev| { let mut next=selected(); next.font_size=event_target_value(&ev).parse().unwrap_or(15); update_selected(next); }/></label><label>"Line numbers"<input type="checkbox" prop:checked=move || selected().line_numbers on:change=move |_| { let mut next=selected(); next.line_numbers=!next.line_numbers; update_selected(next); }/></label></div>
                     <div class="export-summary"><small>"Actions"</small><button class="button button-primary" on:click=export>"Download PNG ↓"</button><button class="button button-outline" on:click=copy>{move || copy_label.get()}</button></div>
                 </aside>
             </main>
@@ -267,8 +392,40 @@ fn Preview(
     code: ReadSignal<String>,
     language: ReadSignal<String>,
     settings: ReadSignal<Settings>,
+    footer_platform: ReadSignal<FooterPlatform>,
+    footer_text: ReadSignal<String>,
 ) -> impl IntoView {
-    view! { <article class="preview-frame"><div class="preview-art" style=move || format!("background:{};padding:{}px;font-size:{}px;color:{};box-shadow:0 20px 50px #0008", settings.get().card, settings.get().padding, settings.get().font_size, if settings.get().card == "#f1ede6" { "#26232d" } else { "#f5f2ff" })><div class="preview-header"><span class="window-dots"><i></i><i></i><i></i></span><span>{title}</span><span>"⋯"</span></div><pre inner_html=move || highlighted(&code.get(), &language.get(), settings.get().line_numbers, if settings.get().card == "#f1ede6" { "#26232d" } else { "#f5f2ff" })></pre><div class="preview-footer"><span>"snippet studio"</span><span>{move || language.get().to_lowercase()}</span></div></div></article> }
+    view! {
+        <article class="preview-frame">
+            <div class="preview-art" style=move || format!("background:{};padding:{}px;font-size:{}px;color:{};box-shadow:0 20px 50px #0008", settings.get().card, settings.get().padding, settings.get().font_size, if settings.get().card == "#f1ede6" { "#26232d" } else { "#f5f2ff" })>
+                <div class="preview-header"><span class="window-dots"><i></i><i></i><i></i></span><span>{title}</span><span>"..."</span></div>
+                <pre inner_html=move || highlighted(&code.get(), &language.get(), settings.get().line_numbers, if settings.get().card == "#f1ede6" { "#26232d" } else { "#f5f2ff" })></pre>
+                <div class="preview-footer"><span class="preview-branding" inner_html=move || footer_markup(footer_platform.get(), &footer_text.get())></span><span>{move || language.get().to_lowercase()}</span></div>
+            </div>
+        </article>
+    }
+}
+
+fn footer_markup(platform: FooterPlatform, text: &str) -> String {
+    let icon = footer_icon_data(platform);
+    let text = escape(text);
+    match (icon.is_none(), text.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => format!("<span class=\"footer-branding-label\">{}</span>", text),
+        (false, true) => format!(
+            "<img class=\"footer-platform-icon\" src=\"{}\" alt=\"{}\" title=\"{}\" />",
+            icon.unwrap(),
+            platform.label(),
+            platform.label()
+        ),
+        (false, false) => format!(
+            "<img class=\"footer-platform-icon\" src=\"{}\" alt=\"{}\" title=\"{}\" /><span class=\"footer-branding-label\">{}</span>",
+            icon.unwrap(),
+            platform.label(),
+            platform.label(),
+            text
+        ),
+    }
 }
 
 fn highlighted(code: &str, language: &str, numbers: bool, default: &'static str) -> String {
@@ -426,7 +583,58 @@ fn background_value(value: &str) -> Background {
         _ => Background::Aurora,
     }
 }
-fn export_png(code: &str, title: &str, _language: &str, settings: &Settings) {
+fn export_png(
+    code: &str,
+    title: &str,
+    language: &str,
+    settings: &Settings,
+    footer_platform: FooterPlatform,
+    footer_text: &str,
+) {
+    let Some(icon_src) = footer_icon_data(footer_platform) else {
+        render_export_png(code, title, language, settings, footer_platform, footer_text, None);
+        return;
+    };
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
+    let Ok(element) = document.create_element("img") else {
+        return;
+    };
+    let Ok(image) = element.dyn_into::<HtmlImageElement>() else {
+        return;
+    };
+    let code = code.to_owned();
+    let title = title.to_owned();
+    let language = language.to_owned();
+    let settings = settings.clone();
+    let footer_text = footer_text.to_owned();
+    let image_for_render = image.clone();
+    let onload = Closure::once(move || {
+        render_export_png(
+            &code,
+            &title,
+            &language,
+            &settings,
+            footer_platform,
+            &footer_text,
+            Some(image_for_render),
+        );
+    });
+    image.set_onload(Some(onload.as_ref().unchecked_ref()));
+    image.set_src(&icon_src);
+    onload.forget();
+}
+
+fn render_export_png(
+    code: &str,
+    title: &str,
+    language: &str,
+    settings: &Settings,
+    footer_platform: FooterPlatform,
+    footer_text: &str,
+    icon_image: Option<HtmlImageElement>,
+) {
     let Some(window) = web_sys::window() else { return };
     let Some(document) = window.document() else { return };
     let Ok(canvas) = document.create_element("canvas") else {
@@ -581,7 +789,7 @@ fn export_png(code: &str, title: &str, _language: &str, settings: &Settings) {
         };
         let line_y = y + index as f64 * settings.font_size as f64 * 2.0;
         let mut cursor = x;
-        for (token, color) in tokens(&label, _language, ink) {
+        for (token, color) in tokens(&label, language, ink) {
             context.set_fill_style_str(color);
             let _ = context.fill_text(&token, cursor, line_y);
             cursor += context
@@ -608,12 +816,42 @@ fn export_png(code: &str, title: &str, _language: &str, settings: &Settings) {
         "{}px sans-serif",
         settings.font_size.saturating_sub(2).max(10)
     ));
-    let _ = context.fill_text("snippet studio", x, footer_y);
+    let branding = footer_markup(footer_platform, footer_text);
+    if !branding.is_empty() {
+        let icon_width = if icon_image.is_some() { 24.0 } else { 0.0 };
+        if let Some(image) = icon_image.as_ref() {
+            let icon_box = 20.0;
+            let icon_size = 18.0;
+            context.set_fill_style_str("#ffffff");
+            context.begin_path();
+            let _ = context.arc(
+                x + icon_box / 2.0,
+                footer_y - icon_box / 2.0 + 2.0,
+                icon_box / 2.0,
+                0.0,
+                std::f64::consts::TAU,
+            );
+            context.fill();
+            let _ = context.draw_image_with_html_image_element_and_dw_and_dh(
+                image,
+                x + 1.0,
+                footer_y - icon_size + 1.0,
+                icon_size,
+                icon_size,
+            );
+        }
+        context.set_fill_style_str(muted);
+        context.set_font(&format!(
+            "{}px sans-serif",
+            settings.font_size.saturating_sub(2).max(10)
+        ));
+        let _ = context.fill_text(footer_text, x + icon_width, footer_y - 4.0);
+    }
     context.set_text_align("right");
     let _ = context.fill_text(
-        &_language.to_lowercase(),
+        &language.to_lowercase(),
         width as f64 - outer as f64 - settings.padding as f64,
-        footer_y,
+        footer_y - 4.0,
     );
     context.set_text_align("left");
     let Ok(url) = canvas.to_data_url_with_type("image/png") else {

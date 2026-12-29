@@ -7,7 +7,7 @@ Snippet Studio is an open-source Laravel for Rust workspace for turning source c
 - **In-browser Rust/WASM Studio**: Reactive Leptos 0.8 client compiled to WebAssembly (`studio-wasm/src/lib.rs`) with zero account or sign-in requirements.
 - **Syntax & formatting**: Supports Rust, TypeScript, TSX, JavaScript, JSON, SQL, PHP, and plain text. Pretty-prints JSON via `serde_json` and normalizes trailing whitespace for other languages, with an Apply/Cancel formatting review.
 - **Compare & presets**: Switch between **Team Chat** and **Tutorial** presets or compare two card styles side by side on the same snippet.
-- **PNG export**: Renders the preview card directly on an HTML5 `<canvas>` at 1×, 2×, or 3× scale with optional gradient backdrops (`Aurora`, `Sunset`, `Ocean`, `Lavender`, `Paper`, or `None` for card-only export).
+- **PNG export**: Renders the preview card directly on an HTML5 `<canvas>` at 1×, 2×, or 3× scale with optional gradient backdrops (`Aurora`, `Sunset`, `Ocean`, `Lavender`, `Paper`, or `None` for card-only export), including the selected real footer branding icon.
 - **Local draft persistence**: Saves drafts privately in `window.localStorage` (`snippet-studio-draft`).
 
 ## Routes
@@ -58,7 +58,7 @@ npm.cmd run build:studio
 ## Architecture & privacy
 
 - `src/studio.rs` and `src/http/handlers/studio.rs` implement the stateless `/studio/preview` JSON endpoint (input bounds up to 120 KB, paste cleanup, JSON/SQL/whitespace formatting, diff, and SVG export).
-- `studio-wasm/src/lib.rs` implements the `/studio` browser UI in Leptos 0.8 (up to 30,000 characters in the editor, syntax token highlighting, presets, compare mode, `localStorage` draft saving, clipboard copy, and `<canvas>` PNG download).
+- `studio-wasm/src/lib.rs` implements the `/studio` browser UI in Leptos 0.8 (up to 30,000 characters in the editor, syntax token highlighting, presets, compare mode, customizable footer branding, `localStorage` draft saving, clipboard copy, and `<canvas>` PNG download). Footer icon PNG assets live in `docs/` and are embedded into the WASM bundle.
 - Because `/studio` executes in WebAssembly inside the user's browser, code entered in the Studio UI stays local to the browser unless explicitly posted to `/studio/preview`. Neither route stores or logs snippets server-side, and there are no account, login, or public sharing flows.
 
 ## Search optimization

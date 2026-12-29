@@ -2,6 +2,26 @@
 
 All notable changes to Snippet Studio are documented in this file.
 
+## [0.1.8] - 2026-12-29
+
+### Changed
+
+- Added a white circular backing behind footer branding icons so the provided black assets remain legible on dark preview cards and exported PNGs.
+
+## [0.1.7] - 2026-12-29
+
+### Changed
+
+- Replaced footer branding placeholders with the provided GitHub, LinkedIn, Website, and None PNG icons in the selector, preview, and PNG export.
+- Embedded footer icon assets into the Rust/WASM bundle and wait for icon loading before canvas capture.
+
+## [0.1.6] - 2026-12-28
+
+### Added
+
+- Added customizable footer branding in Studio Presentation with independent GitHub, LinkedIn, Website, or None icon selection and custom text.
+- Persisted `footerPlatform` and `footerText` in the existing browser draft and applied them consistently to live previews and PNG exports.
+
 ## [0.1.5] - 2026-12-28
 
 ### Added
