@@ -40,9 +40,11 @@ jobs:
                   zero_sha='0000000000000000000000000000000000000000'
                   base_sha="${EVENT_BEFORE:-}"
 
-                  # The first push has an all-zero before; use its parent when one
-                  # exists, otherwise inspect the complete first commit tree.
-                  if [[ -z "$base_sha" || "$base_sha" == "$zero_sha" ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+                  # The first push has an all-zero before. Inspect its complete
+                  # tree instead of reducing it to only the final commit.
+                  if [[ -z "$base_sha" || "$base_sha" == "$zero_sha" ]]; then
+                    base_sha=''
+                  elif ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
                     if git rev-parse HEAD^ >/dev/null 2>&1; then
                       base_sha="$(git rev-parse HEAD^)"
                     else
@@ -110,8 +112,8 @@ jobs:
                         mapfile -t sorted_logins < <(printf '%s\n' "${!resolved_contributors[@]}" | sort -u)
                         for contributor_login in "${sorted_logins[@]}"; do
                           [[ -z "$contributor_login" ]] && continue
-                          safe_name="${resolved_contributors[$contributor_login]//\"/&quot;}"
-                          echo "- [<img src=\"https://github.com{contributor_login}.png?size=64\" alt=\"${safe_name}'s GitHub avatar\" width=\"32\" height=\"32\" align=\"absmiddle\" />](https://github.com{contributor_login}) [@${contributor_login}](https://github.com{contributor_login})"
+                          safe_name="$(printf '%s' "${resolved_contributors[$contributor_login]}" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/\"/\&quot;/g')"
+                          echo "- [<img src=\"https://github.com/${contributor_login}.png?size=64\" alt=\"${safe_name}'s GitHub avatar\" width=\"24\" height=\"24\" align=\"absmiddle\" />](https://github.com/${contributor_login}) [@${contributor_login}](https://github.com/${contributor_login})"
                         done
                       fi
 
@@ -152,8 +154,9 @@ jobs:
                     fi
                   done
 
-                  # Read every semantic-version heading, then keep only versions whose
-                  # vX.Y.Z tag does not already exist locally or on origin.
+                  # Read every semantic-version heading, then keep only versions
+                  # without a complete GitHub Release. This repairs an orphaned
+                  # tag or an incomplete artifact upload from an interrupted run.
                   changelog_versions=()
                   if [[ -f CHANGELOG.md ]]; then
                     mapfile -t changelog_versions < <(
@@ -166,8 +169,9 @@ jobs:
                   for version in "${changelog_versions[@]}"; do
                     [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
                     tag="v$version"
-                    if ! git show-ref --tags --verify --quiet "refs/tags/$tag" && \
-                       ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+                    expected_archive="snippet-studio-${tag}-linux-x86_64.tar.gz"
+                    release_assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+                    if ! printf '%s\n' "$release_assets" | grep -Fxq "$expected_archive"; then
                       missing_versions+=("$version")
                     fi
                   done
@@ -205,6 +209,10 @@ jobs:
 
             - name: Cache Cargo dependencies
               uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: |
+                      .
+                      studio-wasm
 
             - name: Install wasm-bindgen-cli
               uses: taiki-e/install-action@v2
@@ -311,29 +319,11 @@ jobs:
                   echo "notes_path=$notes_path" >> "$GITHUB_OUTPUT"
                   echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
-            - name: Create and push the Git tag if missing
-              id: tag_step
-              shell: bash
-              env:
-                  RELEASE_TAG: ${{ steps.release_data.outputs.tag }}
-              run: |
-                  set -euo pipefail
-                  if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
-                    echo "Tag $RELEASE_TAG already exists on origin; skipping."
-                    echo 'created=false' >> "$GITHUB_OUTPUT"
-                  else
-                    git config user.name 'github-actions[bot]'
-                    git config user.email '41898282+github-actions[bot]@github.com'
-                    git tag -a "$RELEASE_TAG" "$GITHUB_SHA" -m "Release $RELEASE_TAG"
-                    git push origin "$RELEASE_TAG"
-                    echo 'created=true' >> "$GITHUB_OUTPUT"
-                  fi
-
             - name: Create the GitHub Release
-              if: steps.tag_step.outputs.created == 'true'
               uses: softprops/action-gh-release@v2
               with:
                   tag_name: ${{ steps.release_data.outputs.tag }}
+                  target_commitish: ${{ github.sha }}
                   body_path: ${{ steps.release_data.outputs.notes_path }}
                   files: ${{ steps.release_data.outputs.archive }}
                   generate_release_notes: false
