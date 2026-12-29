@@ -459,6 +459,7 @@ a {
     width: 100%;
     height: calc(100vh - 270px);
     min-height: 330px;
+    max-height: 550px;
     resize: none;
     border: 1px solid var(--line);
     border-radius: 9px;

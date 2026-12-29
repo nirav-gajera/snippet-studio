@@ -2,6 +2,18 @@
 
 All notable changes to Snippet Studio are documented in this file.
 
+## [0.1.9] - 2026-12-29
+
+### Changed
+
+- Added max-height to the source-panel textarea to prevent unnecessary scrolling.
+- Updated the studio.png sample image to reflect the new footer feature.
+
+### Fixed
+
+- Hardened .github/workflows/release.yml contributor resolution via the Compare API, guarded against empty contributor sections, escaped HTML quotes in avatar attributes, and handled multi-word author names.
+- Prevented tag creation race conditions in the release matrix with workflow concurrency controls and atomic tag checks, and sped up builds with Cargo caching and prebuilt wasm-bindgen-cli.
+
 ## [0.1.8] - 2026-12-29
 
 ### Changed

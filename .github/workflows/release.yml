@@ -8,6 +8,10 @@ on:
 permissions:
     contents: write
 
+concurrency:
+    group: release-${{ github.ref }}
+    cancel-in-progress: false
+
 jobs:
     detect:
         if: github.actor != 'github-actions[bot]'
@@ -34,11 +38,13 @@ jobs:
                   set -euo pipefail
 
                   zero_sha='0000000000000000000000000000000000000000'
-                  base_sha="$EVENT_BEFORE"
+                  base_sha="${EVENT_BEFORE:-}"
 
-                  # The first push has an all-zero before; use its parent when one
-                  # exists, otherwise inspect the complete first commit tree.
-                  if [[ "$base_sha" == "$zero_sha" ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+                  # The first push has an all-zero before. Inspect its complete
+                  # tree instead of reducing it to only the final commit.
+                  if [[ -z "$base_sha" || "$base_sha" == "$zero_sha" ]]; then
+                    base_sha=''
+                  elif ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
                     if git rev-parse HEAD^ >/dev/null 2>&1; then
                       base_sha="$(git rev-parse HEAD^)"
                     else
@@ -55,41 +61,73 @@ jobs:
                   fi
 
                   # Resolve commit authors to GitHub accounts for release notes while
-                  # deduplicating by username and excluding the release bot.
+                  # deduplicating by username and excluding bots.
                   declare -A resolved_contributors=()
                   declare -A fallback_contributors=()
-                  for commit_sha in "${contributor_commits[@]}"; do
-                    [[ -z "$commit_sha" ]] && continue
-                    contributor_name="$(git show -s --format='%aN' "$commit_sha")"
-                    contributor_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit_sha" --jq '.author.login // empty' 2>/dev/null || true)"
 
-                    if [[ "$contributor_login" == 'github-actions[bot]' || "$contributor_name" == 'github-actions[bot]' ]]; then
-                      continue
-                    elif [[ -n "$contributor_login" ]]; then
-                      resolved_contributors["$contributor_login"]="$contributor_name"
-                    elif [[ -n "$contributor_name" ]]; then
-                      fallback_contributors["$contributor_name"]=1
+                  api_resolved=false
+                  if [[ -n "$base_sha" ]]; then
+                    if compare_data="$(gh api "repos/$GITHUB_REPOSITORY/compare/${base_sha}...${COMMIT_SHA}" \
+                      --jq '.commits[] | select((.parents | length) <= 1) | "\(.author.login // "")\t\(.commit.author.name // "")"' 2>/dev/null)"; then
+                      api_resolved=true
+                      while IFS=$'\t' read -r contributor_login contributor_name; do
+                        [[ -z "$contributor_login" && -z "$contributor_name" ]] && continue
+                        if [[ "$contributor_login" == *'[bot]' || "$contributor_name" == *'[bot]' ]]; then
+                          continue
+                        elif [[ -n "$contributor_login" ]]; then
+                          resolved_contributors["$contributor_login"]="${contributor_name:-$contributor_login}"
+                        elif [[ -n "$contributor_name" ]]; then
+                          fallback_contributors["$contributor_name"]=1
+                        fi
+                      done <<< "$compare_data"
                     fi
-                  done
+                  fi
 
-                  if [[ ${#resolved_contributors[@]} -eq 0 && ${#fallback_contributors[@]} -eq 0 && -n "$GITHUB_ACTOR" && "$GITHUB_ACTOR" != 'github-actions[bot]' ]]; then
+                  if [[ "$api_resolved" == false ]]; then
+                    for commit_sha in "${contributor_commits[@]}"; do
+                      [[ -z "$commit_sha" ]] && continue
+                      contributor_name="$(git show -s --format='%aN' "$commit_sha")"
+                      contributor_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit_sha" --jq '.author.login // empty' 2>/dev/null || true)"
+
+                      if [[ "$contributor_login" == *'[bot]' || "$contributor_name" == *'[bot]' ]]; then
+                        continue
+                      elif [[ -n "$contributor_login" ]]; then
+                        resolved_contributors["$contributor_login"]="$contributor_name"
+                      elif [[ -n "$contributor_name" ]]; then
+                        fallback_contributors["$contributor_name"]=1
+                      fi
+                    done
+                  fi
+
+                  if [[ ${#resolved_contributors[@]} -eq 0 && ${#fallback_contributors[@]} -eq 0 && -n "${GITHUB_ACTOR:-}" && "$GITHUB_ACTOR" != *'[bot]' ]]; then
                     resolved_contributors["$GITHUB_ACTOR"]="$GITHUB_ACTOR"
                   fi
 
-                  {
-                    echo '### Contributors'
-                    for contributor_login in $(printf '%s\n' "${!resolved_contributors[@]}" | sort -u); do
-                      contributor_name="${resolved_contributors[$contributor_login]}"
-                      [[ -n "$contributor_login" ]] && echo "- [<img src=\"https://github.com/${contributor_login}.png?size=64\" alt=\"${contributor_name}'s GitHub avatar\" width=\"24\" height=\"24\" align=\"absmiddle\" />](https://github.com/${contributor_login}) [@${contributor_login}](https://github.com/${contributor_login})"
-                    done
-                    for contributor_name in $(printf '%s\n' "${!fallback_contributors[@]}" | sort -u); do
-                      [[ -n "$contributor_name" ]] && echo "- ${contributor_name}"
-                    done
-                  } > "$RUNNER_TEMP/contributors.md"
+                  : > "$RUNNER_TEMP/contributors.md"
+                  if (( ${#resolved_contributors[@]} > 0 || ${#fallback_contributors[@]} > 0 )); then
+                    {
+                      echo '### Thanks to our contributors'
+
+                      if (( ${#resolved_contributors[@]} > 0 )); then
+                        mapfile -t sorted_logins < <(printf '%s\n' "${!resolved_contributors[@]}" | sort -u)
+                        for contributor_login in "${sorted_logins[@]}"; do
+                          [[ -z "$contributor_login" ]] && continue
+                          safe_name="$(printf '%s' "${resolved_contributors[$contributor_login]}" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/\"/\&quot;/g')"
+                          echo "- [<img src=\"https://github.com/${contributor_login}.png?size=64\" alt=\"${safe_name}'s GitHub avatar\" width=\"24\" height=\"24\" align=\"absmiddle\" />](https://github.com/${contributor_login}) [@${contributor_login}](https://github.com/${contributor_login})"
+                        done
+                      fi
+
+                      if (( ${#fallback_contributors[@]} > 0 )); then
+                        mapfile -t sorted_fallbacks < <(printf '%s\n' "${!fallback_contributors[@]}" | sort -u)
+                        for contributor_name in "${sorted_fallbacks[@]}"; do
+                          [[ -n "$contributor_name" ]] && echo "- ${contributor_name}"
+                        done
+                      fi
+                    } > "$RUNNER_TEMP/contributors.md"
+                  fi
 
                   is_source_file() {
                     local file="$1"
-
                     case "$file" in
                       .git/*|.github/*|node_modules/*|target/*|*/target/*|public/build/*|storage/*|vendor/*)
                         return 1
@@ -107,40 +145,53 @@ jobs:
                   changelog_changed=false
                   source_count=0
 
-                  while IFS= read -r file; do
+                  for file in "${changed_files[@]}"; do
                     [[ -z "$file" ]] && continue
                     [[ "$file" == 'CHANGELOG.md' ]] && changelog_changed=true
                     if is_source_file "$file"; then
                       source_changed=true
                       source_count=$((source_count + 1))
                     fi
-                  done < <(printf '%s\n' "${changed_files[@]}")
+                  done
 
-                  # Read every semantic-version heading, then keep only versions whose
-                  # vX.Y.Z tag does not already exist locally or on origin.
-                  mapfile -t changelog_versions < <(
-                    grep -E '^##[[:space:]]+\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?' CHANGELOG.md |
-                      sed -E 's/^##[[:space:]]+\[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?.*$/\1/'
-                  )
+                  # Read every semantic-version heading, then keep only versions
+                  # without a complete GitHub Release. This repairs an orphaned
+                  # tag or an incomplete artifact upload from an interrupted run.
+                  changelog_versions=()
+                  if [[ -f CHANGELOG.md ]]; then
+                    mapfile -t changelog_versions < <(
+                      { grep -E '^##[[:space:]]+\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?' CHANGELOG.md || true; } |
+                        sed -E 's/^##[[:space:]]+\[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?.*$/\1/'
+                    )
+                  fi
+
                   missing_versions=()
                   for version in "${changelog_versions[@]}"; do
                     [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
                     tag="v$version"
-                    if ! git show-ref --tags --verify --quiet "refs/tags/$tag" && \
-                       ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+                    expected_archive="snippet-studio-${tag}-linux-x86_64.tar.gz"
+                    release_assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+                    if ! printf '%s\n' "$release_assets" | grep -Fxq "$expected_archive"; then
                       missing_versions+=("$version")
                     fi
                   done
 
-                  versions_json="$(printf '%s\n' "${missing_versions[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')"
-                  contributors_b64="$(base64 -w0 "$RUNNER_TEMP/contributors.md")"
+                  if (( ${#missing_versions[@]} > 0 )); then
+                    versions_json="$(printf '%s\n' "${missing_versions[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')"
+                  else
+                    versions_json='[]'
+                  fi
 
-                  echo "source_changed=$source_changed" >> "$GITHUB_OUTPUT"
-                  echo "changelog_changed=$changelog_changed" >> "$GITHUB_OUTPUT"
-                  echo "source_count=$source_count" >> "$GITHUB_OUTPUT"
-                  echo "versions=$versions_json" >> "$GITHUB_OUTPUT"
-                  echo "contributors_b64=$contributors_b64" >> "$GITHUB_OUTPUT"
-                  echo "should_release=$([[ "$source_changed" == true && "$changelog_changed" == true && ${#missing_versions[@]} -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+                  contributors_b64="$(base64 < "$RUNNER_TEMP/contributors.md" | tr -d '\n')"
+
+                  {
+                    echo "source_changed=$source_changed"
+                    echo "changelog_changed=$changelog_changed"
+                    echo "source_count=$source_count"
+                    echo "versions=$versions_json"
+                    echo "contributors_b64=$contributors_b64"
+                    echo "should_release=$([[ "$source_changed" == true && "$changelog_changed" == true && ${#missing_versions[@]} -gt 0 ]] && echo true || echo false)"
+                  } >> "$GITHUB_OUTPUT"
 
     build:
         needs: detect
@@ -148,15 +199,25 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
-            - name: Check out the complete history
+            - name: Check out repository
               uses: actions/checkout@v4
-              with:
-                  fetch-depth: 0
 
             - name: Set up Rust and the WASM target
               uses: dtolnay/rust-toolchain@stable
               with:
                   targets: wasm32-unknown-unknown
+
+            - name: Cache Cargo dependencies
+              uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: |
+                      .
+                      studio-wasm
+
+            - name: Install wasm-bindgen-cli
+              uses: taiki-e/install-action@v2
+              with:
+                  tool: wasm-bindgen-cli@0.2.130
 
             - name: Set up Node.js
               uses: actions/setup-node@v4
@@ -172,7 +233,6 @@ jobs:
               run: |
                   set -euo pipefail
                   npm run build
-                  cargo install wasm-bindgen-cli --version 0.2.130 --locked
                   npm run build:studio
 
             - name: Build the release binary
@@ -210,10 +270,8 @@ jobs:
                 version: ${{ fromJSON(needs.detect.outputs.versions) }}
 
         steps:
-            - name: Check out the complete history
+            - name: Check out repository
               uses: actions/checkout@v4
-              with:
-                  fetch-depth: 0
 
             - name: Download the release artifact
               uses: actions/download-artifact@v4
@@ -233,9 +291,14 @@ jobs:
                   tag="v${VERSION}"
                   notes_path="$RUNNER_TEMP/release-notes-${VERSION}.md"
                   awk -v version="$VERSION" '
+                    BEGIN {
+                      escaped = version
+                      gsub(/\./, "\\.", escaped)
+                      pattern = "^##[[:space:]]+\\[?v?" escaped "\\]?([^0-9]|$)"
+                    }
                     /^##[[:space:]]+/ {
                       if (found) exit
-                      if ($0 ~ "(^|[^0-9])v?" version "([^0-9]|$)") found = 1
+                      if ($0 ~ pattern) found = 1
                     }
                     found { print }
                   ' CHANGELOG.md > "$notes_path"
@@ -245,8 +308,10 @@ jobs:
                     exit 1
                   fi
 
-                  printf '\n' >> "$notes_path"
-                  printf '%s' "$CONTRIBUTORS_B64" | base64 -d >> "$notes_path"
+                  if [[ -n "$CONTRIBUTORS_B64" ]]; then
+                    printf '\n' >> "$notes_path"
+                    printf '%s' "$CONTRIBUTORS_B64" | base64 -d >> "$notes_path"
+                  fi
 
                   archive="dist/snippet-studio-${tag}-linux-x86_64.tar.gz"
                   cp dist/build/snippet-studio-build-linux-x86_64.tar.gz "$archive"
@@ -254,37 +319,11 @@ jobs:
                   echo "notes_path=$notes_path" >> "$GITHUB_OUTPUT"
                   echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
-            - name: Check whether this release tag already exists
-              id: tag_check
-              shell: bash
-              env:
-                  RELEASE_TAG: ${{ steps.release_data.outputs.tag }}
-              run: |
-                  set -euo pipefail
-                  if git show-ref --tags --verify --quiet "refs/tags/$RELEASE_TAG" || \
-                     git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
-                    echo 'exists=true' >> "$GITHUB_OUTPUT"
-                  else
-                    echo 'exists=false' >> "$GITHUB_OUTPUT"
-                  fi
-
-            - name: Create and push the Git tag
-              if: steps.tag_check.outputs.exists == 'false'
-              shell: bash
-              env:
-                  RELEASE_TAG: ${{ steps.release_data.outputs.tag }}
-              run: |
-                  set -euo pipefail
-                  git config user.name 'github-actions[bot]'
-                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-                  git tag -a "$RELEASE_TAG" "$GITHUB_SHA" -m "Release $RELEASE_TAG"
-                  git push origin "$RELEASE_TAG"
-
             - name: Create the GitHub Release
-              if: steps.tag_check.outputs.exists == 'false'
               uses: softprops/action-gh-release@v2
               with:
                   tag_name: ${{ steps.release_data.outputs.tag }}
+                  target_commitish: ${{ github.sha }}
                   body_path: ${{ steps.release_data.outputs.notes_path }}
                   files: ${{ steps.release_data.outputs.archive }}
                   generate_release_notes: false
