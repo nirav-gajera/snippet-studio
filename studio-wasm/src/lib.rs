@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use leptos::prelude::*;
+use leptos::{ev, leptos_dom::helpers::window_event_listener, prelude::*};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlImageElement};
@@ -139,6 +139,52 @@ fn load_draft() -> Option<serde_json::Value> {
     serde_json::from_str(&raw).ok()
 }
 
+fn load_layout() -> (bool, u32) {
+    let Some(storage) = web_sys::window()
+        .and_then(|window| window.local_storage().ok())
+        .flatten()
+    else {
+        return (false, 345);
+    };
+    let Some(raw) = storage.get_item("snippet-studio-layout").ok().flatten() else {
+        return (false, 345);
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return (false, 345);
+    };
+    let collapsed = value
+        .get("collapsed")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    let width = value
+        .get("width")
+        .and_then(|value| value.as_u64())
+        .map(|value| value as u32)
+        .unwrap_or(345)
+        .clamp(200, 480);
+    (collapsed, width)
+}
+
+fn save_layout(collapsed: bool, width: u32) {
+    if let Some(storage) = web_sys::window()
+        .and_then(|window| window.local_storage().ok())
+        .flatten()
+    {
+        let value = serde_json::json!({"collapsed": collapsed, "width": width});
+        let _ = storage.set_item("snippet-studio-layout", &value.to_string());
+    }
+}
+
+fn clamp_layout_width(width: i32) -> u32 {
+    let available_max = web_sys::window()
+        .and_then(|window| window.inner_width().ok())
+        .and_then(|width| width.as_f64())
+        .map(|width| ((width as i32) - 280 - 360).max(200) as u32)
+        .unwrap_or(480)
+        .min(480);
+    (width.max(200) as u32).min(available_max)
+}
+
 fn settings_json(settings: &Settings) -> serde_json::Value {
     serde_json::json!({ "card": settings.card, "stage": background_name(settings.stage), "padding": settings.padding, "font_size": settings.font_size, "line_numbers": settings.line_numbers, "scale": settings.scale })
 }
@@ -259,6 +305,33 @@ fn Studio() -> impl IntoView {
             .unwrap_or(false),
     );
     let (tab, set_tab) = signal(Tab::Code);
+    let (initial_collapsed, initial_width) = load_layout();
+    let (source_collapsed, set_source_collapsed) = signal(initial_collapsed);
+    let (source_width, set_source_width) = signal(initial_width);
+    let (last_source_width, set_last_source_width) = signal(initial_width);
+    let (dragging_source, set_dragging_source) = signal(false);
+    let (drag_start_x, set_drag_start_x) = signal(0i32);
+    let (drag_start_width, set_drag_start_width) = signal(initial_width);
+
+    let move_listener = window_event_listener(ev::pointermove, move |event| {
+        if !dragging_source.get() {
+            return;
+        }
+        let next = clamp_layout_width(drag_start_width.get() as i32 + event.client_x() - drag_start_x.get());
+        set_source_width.set(next);
+        set_last_source_width.set(next);
+        save_layout(false, next);
+    });
+    let up_listener = window_event_listener(ev::pointerup, move |_| {
+        if dragging_source.get() {
+            set_dragging_source.set(false);
+            save_layout(false, source_width.get());
+        }
+    });
+    on_cleanup(move || {
+        move_listener.remove();
+        up_listener.remove();
+    });
     let (notice, set_notice) = signal(if restored {
         "Draft restored from this browser".to_string()
     } else {
@@ -350,6 +423,42 @@ fn Studio() -> impl IntoView {
         );
         set_notice.set("PNG export started".into());
     };
+    let toggle_source = move |_| {
+        if source_collapsed.get() {
+            let width = clamp_layout_width(last_source_width.get() as i32);
+            set_source_width.set(width);
+            set_source_collapsed.set(false);
+            save_layout(false, width);
+        } else {
+            let width = source_width.get();
+            set_last_source_width.set(width);
+            set_source_collapsed.set(true);
+            save_layout(true, width);
+        }
+    };
+    let begin_resize = move |event: web_sys::PointerEvent| {
+        if source_collapsed.get() {
+            return;
+        }
+        event.prevent_default();
+        set_drag_start_x.set(event.client_x());
+        set_drag_start_width.set(source_width.get());
+        set_dragging_source.set(true);
+    };
+    let keyboard_resize = move |event: web_sys::KeyboardEvent| {
+        let delta = match event.key().as_str() {
+            "ArrowLeft" => -16,
+            "ArrowRight" => 16,
+            "Home" => 200 - source_width.get() as i32,
+            "End" => 480 - source_width.get() as i32,
+            _ => return,
+        };
+        event.prevent_default();
+        let next = clamp_layout_width(source_width.get() as i32 + delta);
+        set_source_width.set(next);
+        set_last_source_width.set(next);
+        save_layout(false, next);
+    };
 
     view! {
         <div class="studio-shell">
@@ -358,14 +467,21 @@ fn Studio() -> impl IntoView {
                 <div class="studio-actions"><button class="icon-button" aria-label="Toggle appearance">"◉"</button><button class="button button-quiet" on:click=save>{move || save_label.get()}</button><button class="button button-primary" on:click=export>"Export PNG ↗"</button></div>
             </header>
             <div class="studio-tabs"><button class:active=move || tab.get() == Tab::Code on:click=move |_| set_tab.set(Tab::Code)>"01 Code"</button><button class:active=move || tab.get() == Tab::Preview on:click=move |_| set_tab.set(Tab::Preview)>"02 Preview"</button><button class:active=move || tab.get() == Tab::Style on:click=move |_| set_tab.set(Tab::Style)>"03 Style"</button></div>
-            <main class="studio-layout">
-                <aside class="source-panel panel" class:mobile-hidden=move || tab.get() != Tab::Code>
+            <main class="studio-layout" class:source-collapsed=source_collapsed class:resizing-source=dragging_source style=move || format!("--source-width: {}px", if source_collapsed.get() { 44 } else { source_width.get() })>
+                <div class="source-column" class:mobile-hidden=move || tab.get() != Tab::Code>
+                    <aside class="source-panel panel" class:collapsed=source_collapsed>
+                    <button class="panel-toggle" type="button" aria-label="Collapse source panel" title="Collapse source panel" on:click=toggle_source>"‹"</button>
                     <div class="panel-heading"><span>"Source"</span><span class="status-dot">"● Live"</span></div>
                     <div class="source-controls"><select prop:value=language on:change=move |ev| set_language.set(event_target_value(&ev))>{move || ["TypeScript","TSX","JavaScript","JSON","SQL","Rust","PHP","Plain text"].into_iter().map(|item| view! { <option value=item>{item}</option> }).collect_view()}</select><button on:click=format>"Format"</button></div>
                     <textarea prop:value=code on:input=move |ev| set_code.set(event_target_value(&ev).chars().take(30000).collect()) spellcheck="false" aria-label="Source code"></textarea>
                     {move || format_preview.get().map(|preview| view! { <div class="format-review"><strong>"Formatting preview"</strong><pre>{preview}</pre><div><button class="button button-primary" on:click=apply>"Apply"</button><button class="button button-outline" on:click=move |_| { set_format_preview.set(None); set_notice.set("Formatting cancelled".into()); }>"Cancel"</button></div></div> })}
                     <div class="cleanup"><small>"Paste cleanup"</small><label><input type="checkbox"/>" Markdown fences"</label><label><input type="checkbox"/>" Copied line numbers"</label></div><button class="text-link clear-button" on:click=move |_| set_code.set(String::new())>"Clear source"</button>
-                </aside>
+                    </aside>
+                    {move || if source_collapsed.get() { Some(view! { <button class="source-expand" type="button" aria-label="Expand source panel" title="Expand source panel" on:click=toggle_source>"›"</button> }) } else { None }}
+                </div>
+                <div class="source-resizer" role="separator" tabindex="0" aria-label="Resize source panel" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="480" aria-valuenow=move || source_width.get().to_string() on:pointerdown=begin_resize on:keydown=keyboard_resize>
+                    <span class="resize-grip" aria-hidden="true">"⋮"</span>
+                </div>
                 <section class="stage-panel" class:mobile-hidden=move || tab.get() == Tab::Code>
                     <div class="stage-toolbar"><div><button class:selected=move || !compare.get() on:click=move |_| set_compare.set(false)>"Single"</button><button class:selected=compare on:click=move |_| set_compare.set(true)>"Compare"</button></div><span>{move || format!("{} × {} px", 920 * selected().scale, 260 + selected().padding * 2 + 84 + code.get().lines().count() as u32 * selected().font_size * 2)}</span><div><button>"Fit"</button><button>"100%"</button></div></div>
                     <div class="stage" class:compare-stage=compare style=move || format!("background-image:{};background-size:cover", background_css(selected().stage))>

@@ -412,8 +412,84 @@ a {
 }
 .studio-layout {
     display: grid;
-    grid-template-columns: 345px minmax(0, 1fr) 280px;
+    grid-template-columns: var(--source-width, 345px) 12px minmax(0, 1fr) 280px;
     height: calc(100vh - 64px);
+    transition: grid-template-columns 180ms ease;
+}
+.studio-layout.source-collapsed {
+    grid-template-columns: 44px 0 minmax(0, 1fr) 280px;
+}
+.studio-layout.resizing-source {
+    transition: none;
+    user-select: none;
+}
+.source-column {
+    min-width: 0;
+    overflow: hidden;
+    background: #fff;
+}
+.source-panel {
+    position: relative;
+    height: 100%;
+}
+.source-panel.collapsed {
+    display: none;
+}
+.panel-toggle,
+.source-expand {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: #756d80;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+    transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+.panel-toggle {
+    position: absolute;
+    top: 17px;
+    right: 18px;
+    width: 26px;
+    height: 26px;
+}
+.panel-toggle:hover,
+.source-expand:hover,
+.panel-toggle:focus-visible,
+.source-expand:focus-visible {
+    color: var(--purple);
+    border-color: #bdb0ed;
+    background: #eeeafd;
+    outline: none;
+}
+.source-expand {
+    width: 34px;
+    height: 34px;
+    margin: 18px 5px;
+}
+.source-resizer {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    touch-action: none;
+    background: #fff;
+    border-right: 1px solid var(--line);
+}
+.source-resizer:hover,
+.source-resizer:focus-visible {
+    background: #f2effb;
+    outline: none;
+}
+.resize-grip {
+    color: #aaa2b4;
+    font-size: 16px;
+    letter-spacing: -2px;
+    line-height: 1;
+}
+.resizing-source .source-resizer {
+    background: #eeeafd;
 }
 .panel {
     background: #fff;
@@ -433,6 +509,9 @@ a {
     letter-spacing: 0.1em;
     font-weight: 750;
     margin-bottom: 18px;
+}
+.source-panel .panel-heading {
+    padding-right: 35px;
 }
 .status-dot {
     color: #4a9b6a;
@@ -536,6 +615,7 @@ a {
     margin: 0;
     overflow: auto;
     font: 1em/1.7 var(--font-mono);
+    padding: 5px 5px 0 5px;
 }
 .preview-line {
     display: flex;
@@ -971,6 +1051,12 @@ a {
         height: calc(100vh - 112px);
         display: block;
     }
+    .source-resizer {
+        display: none;
+    }
+    .source-column {
+        height: 100%;
+    }
     .mobile-hidden {
         display: none !important;
     }
@@ -1161,5 +1247,84 @@ a {
     .compare-stage .preview-frame {
         width: 100%;
         margin-bottom: 20px;
+    }
+}
+
+/* Keep the Studio workspace usable on tablet-sized screens as well as phones. */
+@media (max-width: 900px) {
+    .studio-topbar {
+        padding: 0 14px;
+    }
+    .studio-topbar .brand {
+        font-size: 0;
+    }
+    .studio-topbar .brand-mark {
+        font-size: 18px;
+    }
+    .studio-actions .icon-button,
+    .studio-actions .button-quiet {
+        display: none;
+    }
+    .studio-tabs {
+        height: 48px;
+        display: flex;
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+    }
+    .studio-tabs button {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        color: #8a8492;
+        font-size: 11px;
+    }
+    .studio-tabs button.active {
+        color: var(--purple);
+        border-bottom: 2px solid var(--purple);
+    }
+    .studio-layout,
+    .studio-layout.source-collapsed {
+        height: calc(100vh - 112px);
+        display: block;
+    }
+    .source-resizer,
+    .panel-toggle,
+    .source-expand {
+        display: none;
+    }
+    .source-column {
+        height: 100%;
+    }
+    .source-panel.collapsed {
+        display: block;
+    }
+    .source-panel .panel-heading {
+        padding-right: 0;
+    }
+    .mobile-hidden {
+        display: none !important;
+    }
+    .panel,
+    .stage-panel {
+        height: 100%;
+    }
+    .panel {
+        border: 0;
+    }
+    .stage {
+        padding: 22px 14px 90px;
+        align-items: flex-start;
+        justify-content: flex-start;
+    }
+    .compare-stage {
+        display: block;
+    }
+    .compare-stage .preview-art {
+        width: 100%;
+        margin-bottom: 20px;
+    }
+    .template-drawer {
+        overflow: auto;
+        white-space: nowrap;
     }
 }

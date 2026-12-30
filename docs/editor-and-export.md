@@ -21,6 +21,10 @@ The `/studio` workspace runs in WebAssembly (`studio-wasm/src/lib.rs`) while `sr
 - **Canvas & Code controls**: Filename, card color picker, artwork background (`none`, `aurora`, `sunset`, `ocean`, `lavender`, `paper`), padding (`20–80px`), output scale (`1×`, `2× Retina`, `3×`), font size (`12–22px`), and line numbers toggle.
 - **UI controls currently pending wiring in `studio-wasm`**: The header appearance button, paste-cleanup checkboxes (`Markdown fences`, `Copied line numbers`), and `Fit` / `100%` stage zoom buttons render in the markup without click/change handlers yet.
 
+## Source panel layout
+
+On desktop, the Source panel can be resized with the vertical separator. Pointer dragging and keyboard arrows adjust its width between `200px` and `480px`, with the maximum reduced automatically when the viewport cannot preserve the stage and inspector. The Source heading control collapses the panel into a narrow expand rail; expanding restores the previous width. The grid transition is disabled while dragging to keep typing and preview updates responsive. Layout preferences use the separate `snippet-studio-layout` localStorage key and do not modify the saved snippet draft. At mobile widths, the existing Code/Preview/Style tabs remain the navigation model and desktop resizing is disabled.
+
 ## Footer branding
 
 The Presentation inspector includes a single footer-branding group with an icon-only platform selector and an independent text field. The supported platforms are GitHub, LinkedIn, Website, and None. The default is GitHub plus `snippet studio`; selecting None hides only the icon, so custom text remains editable and visible. Empty text is valid and removes the left footer content entirely.

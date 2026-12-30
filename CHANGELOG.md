@@ -2,6 +2,12 @@
 
 All notable changes to Snippet Studio are documented in this file.
 
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- Added a resizable and collapsible Rust/WASM Source panel with pointer and keyboard resizing, viewport-aware width limits, previous-width restoration, and separate browser layout preference persistence.
+
 ## [0.1.9] - 2026-12-29
 
 ### Changed

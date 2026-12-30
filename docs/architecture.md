@@ -13,6 +13,7 @@ Snippet Studio combines a Laravel for Rust (`0.4`) backend with two frontend sur
 - Syntax token coloring and HTML preview rendering inside Rust/WASM.
 - Formatting review (`serde_json` pretty-printing for JSON; trailing-whitespace trimming for other languages) with Apply/Cancel controls.
 - Browser adapters via `web-sys` limited to `localStorage` draft persistence (`snippet-studio-draft`), `navigator.clipboard` copy, HTML5 `<canvas>` (`CanvasRenderingContext2d`) PNG rendering, and `<a download>` triggers.
+- The desktop workspace grid is also controlled by Rust/WASM signals: the source panel width is clamped to `200px`–`480px`, the pointer/keyboard resize separator updates the center workspace continuously, and collapse/expand restores the last expanded width. These preferences are persisted separately as `snippet-studio-layout`; mobile uses the existing Code/Preview/Style tab layout and hides the desktop separator.
 
 ## Server-side routes and preview module (`src/`)
 
