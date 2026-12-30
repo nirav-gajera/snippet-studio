@@ -444,7 +444,10 @@ a {
     cursor: pointer;
     font-size: 18px;
     line-height: 1;
-    transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+    transition:
+        color 160ms ease,
+        background 160ms ease,
+        border-color 160ms ease;
 }
 .panel-toggle {
     position: absolute;
