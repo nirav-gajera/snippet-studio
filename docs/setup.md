@@ -33,3 +33,5 @@ npm.cmd run dev
 `npm.cmd run dev` starts the Rust web server (`cargo run`), queue worker (`cargo run --quiet -- queue:work`), and Vite (`vp dev`) concurrently. Open `/` for the landing page or `/studio` for the workspace.
 
 Whenever `studio-wasm/src/lib.rs` changes, re-run `npm.cmd run build:studio` to regenerate `public/build/studio/snippet_studio_wasm.js` and `public/build/studio/snippet_studio_wasm_bg.wasm`.
+
+The Studio WASM crate enables `web-sys` pointer and keyboard event bindings for the desktop Source-panel resize separator. No additional browser package or server service is required; the resize preference is kept in the browser under the `snippet-studio-layout` localStorage key.

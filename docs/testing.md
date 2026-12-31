@@ -35,3 +35,4 @@ After running `npm.cmd run build`, `npm.cmd run build:studio`, and `npm.cmd run 
 4. Click **Save draft**, reload `/studio`, and verify the draft restores from `localStorage`.
 5. Click **Copy code** and verify clipboard behavior, then click **Export PNG** / **Download PNG** at `1×`, `2×`, and `3×` scales with both `none` and gradient artwork backgrounds.
 6. Check responsive layout across desktop and mobile (`01 Code`, `02 Preview`, `03 Style` tabs) per `design.md`.
+7. At desktop width, drag the Source separator left and right, verify the 200px minimum and 480px maximum, collapse and expand the panel, and confirm its previous width returns without changing source, language, presentation, compare state, or export output. Reload and verify the layout preference restores. At mobile width, verify the separator is absent and the Code/Preview/Style tabs still show the complete controls.
